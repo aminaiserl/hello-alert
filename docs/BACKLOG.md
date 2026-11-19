@@ -1,80 +1,116 @@
 # MVP Backlog
 
-Priorities: **P0** blocks the working vertical slice; **P1** is needed for a safe pilot; **P2** is an improvement after the first pilot. Estimates are intentionally omitted until integrations and acceptance criteria are clear.
+Priorities: **P0** blocks the working vertical slice; **P1** is needed for a safe pilot; **P2** is an improvement after the first pilot. Estimates are intentionally omitted until integrations and acceptance criteria are clear. Product decisions agreed so far are recorded below; unchecked Epic 0 items remain open.
 
 ## Epic 0 — Requirements and Foundations
 
-- [ ] **P0** Define the MVP scenario, user roles, and expected assessment output.
-- [ ] **P0** Approve the severity scale, escalation rules, and criteria for abstaining from a recommendation.
-- [ ] **P0** Identify data sources for incidents, the service catalog, and on-call schedules; prepare a safe example dataset.
-- [ ] **P0** Clarify authorization, audit, retention, deletion, and sensitive-data requirements.
-- [ ] **P1** Define the target runtime environment and minimum operational requirements.
+### Confirmed decisions
 
-## Epic 1 — Application Skeleton and API
+- MVP users are on-call engineers and reporters operating critical software. The first alert source is manual; SLO/Grafana-generated alerts are future scope.
+- Users have local accounts and may belong to multiple teams. Roles are team owner and responder. SSO is a future extension.
+- The first instance administrator is created through a one-time setup flow. The administrator creates users, resets their passwords, and assigns team owners; team owners manage team membership. Local accounts use email and password; there is no public self-registration in the MVP.
+- A team has members, owners, responders, services, weekly on-call schedules, playbooks, and post-mortems. A service has exactly one owning team; the reporter selects a service instead of a team.
+- A manual alert requires a title, description, service, and reporter-selected severity: 1 Critical (broad/critical customer impact or core service unavailable), 2 High (major feature degraded for multiple users), 3 Moderate (limited impact or workaround available). Severity changes require a reason and audit record.
+- Alerts and incidents are separate. An alert may begin without an incident; a responder creates or links an incident. One incident may have multiple linked alerts.
+- Initial alert states are `Created → Acknowledged → Resolved → Closed`. Initial incident states are `Open → Investigating → Resolved → Closed`. Closing an incident automatically closes its linked alerts. Alert lifecycle configuration is a later iteration.
+- Each team has a timezone-aware weekly schedule with one primary responder for the active shift. The team owner chooses the weekly handoff day/time and configures the acknowledgement timeout (10-minute default; 1–60 minute range). Notifications are in-app. After the timeout, retry once and then notify the team owner. If there is no active schedule or eligible responder, notify every team member, including the owner.
+- Team owners create, edit, and archive team-owned playbooks in the application as Markdown records with a title and optional service tags.
+- Team knowledge is team-scoped. Playbooks and post-mortems are owned by a team; each post-mortem is linked to an incident. The incident has its own timeline. An editable post-mortem draft is updated as the incident unfolds and requires human approval before finalization.
+- A general LLM SPI allows provider implementations to be added or replaced. The instance administrator configures one provider/model per instance. Choosing an external provider requires explicit admin opt-in to sending configured incident/knowledge data; raw incident text is excluded from application logs by default.
+- Operational records are kept until explicitly deleted by default; the instance administrator can configure retention.
+- The incident-linked post-mortem draft includes summary, customer impact, detection, timeline, response/actions, root cause, resolution, and follow-up items. It updates from incident timeline events and responder-entered notes and requires human approval before finalization.
+- The initial deployment target is a self-hosted, single-tenant application packaged with Docker Compose.
+- Assistant-proposed consequential actions require human approval before execution.
 
-- [ ] **P0** Document hexagonal architecture, dependency direction, driving and driven ports, and module boundaries.
-- [ ] **P0** Set up the test foundation for red-green-refactor TDD and shared ContractTest suites.
+### Remaining decisions
+
+- [ ] **P1** Confirm whether the 10-minute default and 1–60 minute configurable range for acknowledgement timeout fit pilot teams.
+- [ ] **P0** Define local password/session policy and detailed owner/responder permission boundaries.
+- [ ] **P1** Define deletion/redaction and backup/restore behavior for operational and audit records, including handling of incident data sent to an external LLM.
+- [ ] **P1** Define post-mortem editing and archival details; playbook creation/edit/archive uses Markdown records with a title and optional service tags.
+- [ ] **P1** Define details of the post-mortem edit and approval workflow, including whether approval requires a particular responder/owner role.
+- [ ] **P1** Select concrete LLM provider implementations and define their configuration requirements behind the general SPI.
+- [ ] **P1** Define service catalog fields and behavior when service ownership changes.
+- [ ] **P1** Define availability and operational requirements beyond the initial Docker Compose target.
+
+## Epic 1 — Application Foundation and API
+
+- [ ] **P0** Implement the documented hexagonal architecture and module boundaries.
+- [ ] **P0** Establish the test foundation for red-green-refactor TDD and shared ContractTest suites.
 - [ ] **P0** Define how in-memory and production implementations are provided behind the same port for ContractTest runs.
-- [ ] **P0** Define the `POST /api/v1/assessments` API contract and validation/error format.
-- [ ] **P0** Add health/readiness endpoints and request correlation IDs.
+- [ ] **P0** Implement local account authentication, team membership, and owner/responder authorization.
+- [ ] **P0** Define REST API contracts, validation, stable error responses, and correlation IDs.
+- [ ] **P0** Add health/readiness endpoints and an initial Docker Compose deployment.
 - [ ] **P1** Add an OpenAPI specification and API compatibility rules.
+- [ ] **P1** Keep the authentication boundary replaceable so an SSO adapter can be added later.
 
-## Epic 2 — Structured Incident Assessment
+## Epic 2 — Teams, Services, Schedules, and Alerts
 
-- [ ] **P0** Define the assessment schema: summary, service, symptoms, impact, start time/duration, severity, confidence, and unknown fields.
-- [ ] **P0** Write behavior tests first, before production implementation; use minimal mocks and test Nullables/fixtures.
+- [ ] **P0** Implement teams, memberships, owner/responder roles, and team-scoped authorization.
+- [ ] **P0** Implement team-owned services with exactly one owning team; resolve a submitted alert's team from its selected service.
+- [ ] **P0** Implement weekly schedules with a team timezone and one primary responder per shift.
+- [ ] **P0** Implement manual alert creation requiring title, description, service, and severity (1–3); record reporter and timestamps.
+- [ ] **P0** Implement alert states and allowed transitions: Created, Acknowledged, Resolved, Closed.
+- [ ] **P0** Notify the active primary responder in-app; after the configured timeout, retry once and notify the team owner.
+- [ ] **P0** Notify every team member, including the owner, when no active schedule or eligible responder is available; mark the alert's routing state for attention.
+- [ ] **P0** Support severity changes with a required reason and audit record.
+- [ ] **P1** Add configurable alert lifecycle stages after the fixed MVP lifecycle is proven.
+
+## Epic 3 — Incidents and Timeline
+
+- [ ] **P0** Let responders create incidents and link/unlink eligible alerts.
+- [ ] **P0** Support multiple alerts linked to one incident while keeping alert and incident as separate records.
+- [ ] **P0** Implement incident states and explicit transitions: Open, Investigating, Resolved, Closed.
+- [ ] **P0** Record an incident timeline of status changes and relevant actions with actor and timestamp.
+- [ ] **P0** Close all linked alerts automatically when an incident is closed and record the resulting transitions.
+- [ ] **P1** Add incident activity and alert/incident history views through the API.
+
+## Epic 4 — AI Assessment and Recommendations
+
+- [ ] **P0** Define the assessment schema for summary, symptoms, affected service, impact, time information, unknowns, confidence, and evidence. Preserve reporter-selected severity as the authoritative initial value.
+- [ ] **P0** Write behavior tests before production implementation; use Nullables/fixtures and minimal mocks.
 - [ ] **P0** Define the `IncidentAnalyzer` port and implement a deterministic test adapter.
-- [ ] **P0** Implement the LLM adapter with constrained structured output, validation, timeouts, and failure handling.
-- [ ] **P0** Return assessment rationale and explicit unknown values; do not present model output as verified fact.
-- [ ] **P1** Build a labeled example set for extraction and classification evaluation.
+- [ ] **P0** Implement the configured LLM adapter with constrained structured output, validation, timeouts, and failure handling.
+- [ ] **P0** Return supporting evidence and explicit unknowns; do not present model output as verified fact.
+- [ ] **P0** Generate escalation recommendations from service ownership and the active on-call schedule; expose reasons and uncertainty.
+- [ ] **P1** Build a reviewed example set and measure extraction, recommendation, and abstention behavior.
+- [ ] **P1** Decide whether the assistant may suggest severity in addition to the required reporter-selected severity.
 
-## Epic 3 — Incident Store and Similar Cases (RAG)
+## Epic 5 — Team Knowledge, RAG, and Post-Mortems
 
-- [ ] **P0** Clarify source formats and access rules for historical incidents.
-- [ ] **P0** Define the document model: text, metadata, source, date, service, access permissions, and version.
-- [ ] **P0** Define the `IncidentRetriever` port and implement search over controlled fixtures for the vertical prototype.
-- [ ] **P1** Select and connect persistence/vector search after checking infrastructure constraints.
-- [ ] **P1** Implement ingestion: normalization, chunking, embeddings, update/deletion, and source provenance.
-- [ ] **P1** Return top-k results with relevant excerpts and source references.
-- [ ] **P1** Evaluate retrieval on a query set; record relevance measures and failure cases.
+- [ ] **P0** Implement owner-managed, team-scoped playbook and post-mortem records.
+- [ ] **P0** Define the knowledge document model: content, team, source, timestamps, version, and access scope.
+- [ ] **P0** Define the `IncidentRetriever` port and implement retrieval over controlled fixtures for the vertical prototype.
+- [ ] **P1** Select and connect persistence/vector search after checking self-hosting constraints.
+- [ ] **P1** Implement normalization, chunking, embeddings, updates/deletion, and source provenance.
+- [ ] **P1** Return top-k team-scoped results with relevant excerpts and source references.
+- [ ] **P1** Evaluate retrieval on a query set and record relevance and failure cases.
 - [ ] **P1** Add shared ContractTest suites for in-memory and production persistence/retrieval implementations.
+- [ ] **P1** Generate and continuously update an editable draft post-mortem from incident timeline and responder input.
+- [ ] **P1** Require authorized human review and approval before finalizing a post-mortem.
 
-## Epic 4 — Service Catalog and On-Call Context
+## Epic 6 — Consequential Actions, Security, and Pilot
 
-- [ ] **P0** Define the minimum service, owner, dependency, and escalation-channel fields.
-- [ ] **P0** Identify the on-call schedule source and define behavior when no current on-call contact is found.
-- [ ] **P0** Define `ServiceCatalog` and `OnCallDirectory` ports and provide test adapters.
-- [ ] **P1** Connect the approved catalog and schedule sources.
-- [ ] **P1** Account for time zones, schedule freshness, and fallback routes.
-
-## Epic 5 — Recommendations and Action Approval
-
-- [ ] **P0** Implement deterministic rules for proposing an escalation route from available context.
-- [ ] **P0** Return the recommendation, rationale, sources, unknown information, and required approval.
-- [ ] **P0** Store a proposed action separately from its execution result.
+- [ ] **P0** Store assistant-proposed actions separately from execution results.
 - [ ] **P0** Implement approval/rejection of a specific unchanged action, with authorization checks and audit records.
 - [ ] **P0** Block execution without valid approval and prevent duplicate execution.
-- [ ] **P1** Connect one target system for incident creation or escalation after the integration is agreed.
-- [ ] **P1** Show execution results and errors so the on-call engineer can understand the next step.
-
-## Epic 6 — Security, Observability, and Pilot
-
-- [ ] **P0** Agree on and implement the minimum authentication and authorization model.
-- [ ] **P0** Keep secrets and sensitive data out of logs; define retention for input descriptions and results.
-- [ ] **P1** Add latency and failure metrics for LLM, retrieval, and external adapters.
-- [ ] **P1** Prepare end-to-end scenarios: low confidence, no similar cases, unknown service, no on-call contact, LLM failure, and repeated approval.
+- [ ] **P0** Keep secrets and sensitive data out of logs; implement the agreed data-retention policy.
+- [ ] **P1** Add latency and failure metrics for LLM, retrieval, and notification processing.
+- [ ] **P1** Prepare end-to-end scenarios: low confidence, no similar cases, unknown service, no active on-call responder, LLM failure, repeated approval, and incident closure with linked alerts.
 - [ ] **P1** Have a human review results on the test set and agree on quality thresholds before the pilot.
-- [ ] **P2** Prepare run, configuration, backup, and dependency-failure instructions.
+- [ ] **P2** Prepare operating, configuration, backup, restore, and dependency-failure instructions.
 
 ## First Vertical Slice
 
-Suggested order for the first working prototype: define the assessment contract and examples → assessment API → test analyzer → retrieval over fixture incidents → test service catalog and on-call adapters → recommendation with sources → persist a pending action and approve it through a mock executor. Then replace adapters with approved external integrations and meet the pilot criteria.
+Implement one end-to-end path: local user and team setup → team service and weekly on-call schedule → reporter creates an alert using the service and severity → in-app notification and acknowledgement → responder creates an incident and links the alert → team-scoped playbook retrieval and AI-supported investigation → continuously updated post-mortem draft → human review and approval → incident closure closes its linked alert. Use in-memory adapters where practical, then run the shared ContractTest suites against production adapters as they are introduced.
 
 ## MVP Acceptance Criteria
 
-- An on-call engineer can submit a description and receive a validated structured assessment.
-- Similar history is returned with sources, or the system clearly says that no suitable data was found.
-- The escalation recommendation uses known rules and available data; uncertainty is visible to the user.
-- No consequential action executes without explicit approval from an authorized user.
-- Approval, rejection, and action results are audited; retries do not cause repeated execution.
-- Quality is evaluated against an agreed example set and thresholds before pilot use.
+- An authenticated reporter can create an alert by selecting a service without knowing its owning team.
+- The alert is routed to the active primary on-call responder, with the agreed retry and team-owner notification behavior.
+- A responder can acknowledge the alert, create an incident, and link multiple alerts to that incident.
+- The assistant retrieves only the team's permitted playbooks and post-mortems and shows supporting sources or clearly reports that no suitable evidence was found.
+- The post-mortem draft updates from incident activity, can be edited, and cannot become final without human approval.
+- Closing an incident closes all linked alerts and records those transitions.
+- No assistant-proposed consequential action executes without explicit approval from an authorized user.
+- Quality and adapter contracts are evaluated against agreed examples; failures and uncertainty are visible and auditable.
