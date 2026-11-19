@@ -107,6 +107,7 @@ Modules communicate through another module's public application API, not its int
 - Add a library only for a concrete need; wrap external clients behind interfaces and adapters.
 - Follow the TDD and testing standards above for every behavior change.
 - Update API documentation or contracts when the API changes; use versioned migrations for database schema changes.
+- Treat `docs/api/openapi.yaml` as the version-controlled contract for public REST endpoints. Review contract changes with implementation changes; keep the runtime-generated Springdoc description useful for local exploration.
 
 ## Observability and Quality
 

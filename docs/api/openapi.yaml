@@ -1,0 +1,113 @@
+openapi: 3.1.0
+info:
+  title: helloAlert API
+  version: 1.0.0
+  description: Versioned REST API contract. Update this file before or alongside API implementation changes.
+servers:
+  - url: http://localhost:8080
+paths:
+  /api/v1/teams:
+    post:
+      operationId: createTeam
+      summary: Create a team and its owner account
+      description: Available to the instance administrator.
+      security:
+        - basicAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTeamRequest'
+      responses:
+        '201':
+          description: Team and owner account created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamResponse'
+        '400':
+          description: Invalid team or owner details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '401':
+          description: Authentication required
+        '403':
+          description: Administrator role required
+        '409':
+          description: Team or owner account conflicts with existing data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+components:
+  securitySchemes:
+    basicAuth:
+      type: http
+      scheme: basic
+  schemas:
+    CreateTeamRequest:
+      type: object
+      required: [name, owner]
+      properties:
+        name:
+          type: string
+        description:
+          type: [string, 'null']
+        owner:
+          $ref: '#/components/schemas/CreateOwnerRequest'
+    CreateOwnerRequest:
+      type: object
+      required: [email, fullName, defaultPassword]
+      properties:
+        email:
+          type: string
+          format: email
+        fullName:
+          type: string
+        defaultPassword:
+          type: string
+          format: password
+    TeamResponse:
+      type: object
+      required: [id, name, owner, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: [string, 'null']
+        owner:
+          $ref: '#/components/schemas/OwnerResponse'
+        createdAt:
+          type: string
+          format: date-time
+    OwnerResponse:
+      type: object
+      required: [id, email, fullName, role]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        fullName:
+          type: string
+        role:
+          type: string
+    ApiError:
+      type: object
+      required: [code, message, correlationId]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        correlationId:
+          type: string
+

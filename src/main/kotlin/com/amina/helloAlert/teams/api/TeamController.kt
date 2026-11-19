@@ -7,6 +7,8 @@ import com.amina.helloAlert.teams.application.OwnerAlreadyExists
 import com.amina.helloAlert.teams.application.TeamAlreadyExists
 import com.amina.helloAlert.teams.application.TeamCreationException
 import com.amina.helloAlert.teams.domain.TeamWithOwner
+import io.swagger.v3.oas.annotations.Operation
+import io.swagger.v3.oas.annotations.security.SecurityRequirement
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.ExceptionHandler
@@ -22,6 +24,11 @@ import java.util.UUID
 @RequestMapping("/api/v1/teams")
 class TeamController(private val createTeamWithOwner: CreateTeamWithOwner) {
     @PostMapping
+    @Operation(
+        summary = "Create a team and its owner account",
+        description = "Available to the instance administrator.",
+        security = [SecurityRequirement(name = "basicAuth")],
+    )
     fun create(@RequestBody request: CreateTeamRequest): ResponseEntity<TeamResponse> {
         val created = createTeamWithOwner.execute(
             CreateTeamWithOwnerCommand(

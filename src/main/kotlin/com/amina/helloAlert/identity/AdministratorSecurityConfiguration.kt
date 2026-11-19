@@ -25,6 +25,7 @@ class AdministratorSecurityConfiguration {
     fun securityFilterChain(http: HttpSecurity): SecurityFilterChain {
         http.csrf { it.disable() }
         http.authorizeHttpRequests {
+            it.requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
             it.requestMatchers(HttpMethod.POST, "/api/v1/teams").hasRole("ADMIN")
             it.anyRequest().permitAll()
         }
