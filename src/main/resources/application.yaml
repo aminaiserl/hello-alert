@@ -1,3 +1,9 @@
 spring:
   application:
     name: helloAlert
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/helloalert}
+    username: ${DATABASE_USERNAME:helloalert}
+    password: ${DATABASE_PASSWORD:helloalert}
+  jooq:
+    sql-dialect: postgres
