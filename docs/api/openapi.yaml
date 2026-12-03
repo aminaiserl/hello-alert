@@ -24,6 +24,230 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
 
   # >>> paths: identity — add identity paths directly below this line
+  /api/v1/users:
+    get:
+      operationId: listUsers
+      summary: Search active users (administrator)
+      tags: [identity]
+      security:
+        - basicAuth: []
+      parameters:
+        - name: query
+          in: query
+          required: false
+          description: Case-insensitive match on full name or email.
+          schema:
+            type: string
+        - name: page
+          in: query
+          required: false
+          description: Zero-based page number.
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: One page of active users ordered by full name
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      operationId: createUser
+      summary: Create a user (administrator)
+      description: 'Error codes: 400 `INVALID_USER`, 403 `ADMIN_REQUIRED`, 409 `USER_ALREADY_EXISTS`.'
+      tags: [identity]
+      security:
+        - basicAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateUserRequest'
+      responses:
+        '201':
+          description: User created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/v1/users/{userId}/password:
+    put:
+      operationId: resetUserPassword
+      summary: Reset a user's password (administrator)
+      description: 'Error codes: 400 `INVALID_PASSWORD`, 403 `ADMIN_REQUIRED`, 404 `USER_NOT_FOUND`.'
+      tags: [identity]
+      security:
+        - basicAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResetPasswordRequest'
+      responses:
+        '204':
+          description: Password changed
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/users/{userId}:
+    delete:
+      operationId: deactivateUser
+      summary: Deactivate a user and end their team memberships (administrator)
+      description: >-
+        Soft delete: the user can no longer sign in. Error codes: 403 `ADMIN_REQUIRED`, 404 `USER_NOT_FOUND`,
+        409 `CANNOT_DEACTIVATE_ADMINISTRATOR`, `USER_OWNS_TEAMS` (transfer ownership first).
+      tags: [identity]
+      security:
+        - basicAuth: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      responses:
+        '204':
+          description: User deactivated
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/v1/teams/{teamId}:
+    get:
+      operationId: getTeam
+      summary: Team detail with its members (members and administrator)
+      description: 'Error codes: 403 `NOT_A_TEAM_MEMBER`, 404 `TEAM_NOT_FOUND`.'
+      tags: [identity]
+      security:
+        - basicAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TeamId'
+      responses:
+        '200':
+          description: Team detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamDetail'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/teams/{teamId}/members:
+    post:
+      operationId: addTeamMember
+      summary: Add an existing user by email as RESPONDER (owner or administrator)
+      description: 'Error codes: 403 `NOT_A_TEAM_OWNER`, 404 `TEAM_NOT_FOUND`, `USER_NOT_FOUND`, 409 `ALREADY_A_MEMBER`.'
+      tags: [identity]
+      security:
+        - basicAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TeamId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddTeamMemberRequest'
+      responses:
+        '201':
+          description: Member added
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamMember'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/v1/teams/{teamId}/members/{userId}:
+    delete:
+      operationId: removeTeamMember
+      summary: Remove a member (owner or administrator)
+      description: 'Error codes: 403 `NOT_A_TEAM_OWNER`, 404 `TEAM_NOT_FOUND`, `MEMBER_NOT_FOUND`, 409 `CANNOT_REMOVE_OWNER`.'
+      tags: [identity]
+      security:
+        - basicAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TeamId'
+        - $ref: '#/components/parameters/UserId'
+      responses:
+        '204':
+          description: Member removed
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/v1/teams/{teamId}/ownership:
+    post:
+      operationId: transferTeamOwnership
+      summary: Transfer ownership to another active user (administrator)
+      description: >-
+        Atomic: the previous owner stays as RESPONDER and the target becomes OWNER (added to the team if needed).
+        Error codes: 403 `ADMIN_REQUIRED`, 404 `TEAM_NOT_FOUND`, `USER_NOT_FOUND`.
+      tags: [identity]
+      security:
+        - basicAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TeamId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TransferOwnershipRequest'
+      responses:
+        '204':
+          description: Ownership transferred
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   #
   #
   #
@@ -57,10 +281,32 @@ paths:
   #
 
   /api/v1/teams:
+    get:
+      operationId: listTeams
+      summary: Teams visible to the caller
+      description: The administrator sees every active team; other users see the teams they belong to, with their role.
+      tags: [identity]
+      security:
+        - basicAuth: []
+      responses:
+        '200':
+          description: Teams ordered by name
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TeamSummary'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
     post:
       operationId: createTeam
-      summary: Create a team and its owner account
-      description: Available to the instance administrator.
+      summary: Create a team with a new or an existing owner
+      description: >-
+        Available to the instance administrator. Provide exactly one of `owner` (creates a new owner account)
+        or `ownerUserId` (an existing active user). Error codes: 400 `INVALID_TEAM_OR_OWNER`, `OWNER_NOT_FOUND`;
+        403 `ADMIN_REQUIRED`; 409 `TEAM_ALREADY_EXISTS`, `OWNER_ALREADY_EXISTS`.
+      tags: [identity]
       security:
         - basicAuth: []
       requestBody:
@@ -83,9 +329,9 @@ paths:
               schema:
                 $ref: '#/components/schemas/ApiError'
         '401':
-          description: Authentication required
+          $ref: '#/components/responses/Unauthenticated'
         '403':
-          description: Administrator role required
+          $ref: '#/components/responses/Forbidden'
         '409':
           description: Team or owner account conflicts with existing data
           content:
@@ -97,6 +343,21 @@ components:
     basicAuth:
       type: http
       scheme: basic
+  parameters:
+    TeamId:
+      name: teamId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    UserId:
+      name: userId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
   responses:
     Unauthenticated:
       description: Missing or invalid credentials
@@ -162,7 +423,8 @@ components:
           $ref: '#/components/schemas/TeamRole'
     CreateTeamRequest:
       type: object
-      required: [name, owner]
+      required: [name]
+      description: Exactly one of `owner` or `ownerUserId` is required.
       properties:
         name:
           type: string
@@ -170,6 +432,10 @@ components:
           type: [string, 'null']
         owner:
           $ref: '#/components/schemas/CreateOwnerRequest'
+        ownerUserId:
+          type: string
+          format: uuid
+          description: An existing active user who becomes the owner.
     CreateOwnerRequest:
       type: object
       required: [email, fullName, defaultPassword]
@@ -224,6 +490,118 @@ components:
           type: string
 
     # >>> schemas: identity — add identity schemas directly below this line
+    User:
+      type: object
+      required: [id, email, fullName, isAdmin, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+        fullName:
+          type: string
+        isAdmin:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+    UserPage:
+      type: object
+      required: [items, page, size, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/User'
+        page:
+          type: integer
+        size:
+          type: integer
+        total:
+          type: integer
+          format: int64
+    CreateUserRequest:
+      type: object
+      required: [email, fullName, initialPassword]
+      properties:
+        email:
+          type: string
+          format: email
+        fullName:
+          type: string
+        initialPassword:
+          type: string
+          format: password
+    ResetPasswordRequest:
+      type: object
+      required: [password]
+      properties:
+        password:
+          type: string
+          format: password
+    TeamMember:
+      type: object
+      required: [userId, email, fullName, role]
+      properties:
+        userId:
+          type: string
+          format: uuid
+        email:
+          type: string
+        fullName:
+          type: string
+        role:
+          $ref: '#/components/schemas/TeamRole'
+    TeamSummary:
+      type: object
+      required: [id, name, createdAt, memberCount]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: [string, 'null']
+        createdAt:
+          type: string
+          format: date-time
+        owner:
+          oneOf:
+            - $ref: '#/components/schemas/TeamMember'
+            - type: 'null'
+        memberCount:
+          type: integer
+        myRole:
+          description: The caller's role in the team; null when the caller (the administrator) is not a member.
+          oneOf:
+            - $ref: '#/components/schemas/TeamRole'
+            - type: 'null'
+    TeamDetail:
+      allOf:
+        - $ref: '#/components/schemas/TeamSummary'
+        - type: object
+          required: [members]
+          properties:
+            members:
+              type: array
+              items:
+                $ref: '#/components/schemas/TeamMember'
+    AddTeamMemberRequest:
+      type: object
+      required: [email]
+      properties:
+        email:
+          type: string
+          format: email
+    TransferOwnershipRequest:
+      type: object
+      required: [userId]
+      properties:
+        userId:
+          type: string
+          format: uuid
     #
     #
     #

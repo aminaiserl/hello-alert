@@ -21,7 +21,88 @@ export interface paths {
     patch?: never
     trace?: never
   }
-  '/api/v1/teams': {
+  '/api/v1/users': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** Search active users (administrator) */
+    get: operations['listUsers']
+    put?: never
+    /**
+     * Create a user (administrator)
+     * @description Error codes: 400 `INVALID_USER`, 403 `ADMIN_REQUIRED`, 409 `USER_ALREADY_EXISTS`.
+     */
+    post: operations['createUser']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/users/{userId}/password': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    /**
+     * Reset a user's password (administrator)
+     * @description Error codes: 400 `INVALID_PASSWORD`, 403 `ADMIN_REQUIRED`, 404 `USER_NOT_FOUND`.
+     */
+    put: operations['resetUserPassword']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/users/{userId}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    /**
+     * Deactivate a user and end their team memberships (administrator)
+     * @description Soft delete: the user can no longer sign in. Error codes: 403 `ADMIN_REQUIRED`, 404 `USER_NOT_FOUND`, 409 `CANNOT_DEACTIVATE_ADMINISTRATOR`, `USER_OWNS_TEAMS` (transfer ownership first).
+     */
+    delete: operations['deactivateUser']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/teams/{teamId}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Team detail with its members (members and administrator)
+     * @description Error codes: 403 `NOT_A_TEAM_MEMBER`, 404 `TEAM_NOT_FOUND`.
+     */
+    get: operations['getTeam']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/teams/{teamId}/members': {
     parameters: {
       query?: never
       header?: never
@@ -31,8 +112,72 @@ export interface paths {
     get?: never
     put?: never
     /**
-     * Create a team and its owner account
-     * @description Available to the instance administrator.
+     * Add an existing user by email as RESPONDER (owner or administrator)
+     * @description Error codes: 403 `NOT_A_TEAM_OWNER`, 404 `TEAM_NOT_FOUND`, `USER_NOT_FOUND`, 409 `ALREADY_A_MEMBER`.
+     */
+    post: operations['addTeamMember']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/teams/{teamId}/members/{userId}': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    /**
+     * Remove a member (owner or administrator)
+     * @description Error codes: 403 `NOT_A_TEAM_OWNER`, 404 `TEAM_NOT_FOUND`, `MEMBER_NOT_FOUND`, 409 `CANNOT_REMOVE_OWNER`.
+     */
+    delete: operations['removeTeamMember']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/teams/{teamId}/ownership': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Transfer ownership to another active user (administrator)
+     * @description Atomic: the previous owner stays as RESPONDER and the target becomes OWNER (added to the team if needed). Error codes: 403 `ADMIN_REQUIRED`, 404 `TEAM_NOT_FOUND`, `USER_NOT_FOUND`.
+     */
+    post: operations['transferTeamOwnership']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/teams': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Teams visible to the caller
+     * @description The administrator sees every active team; other users see the teams they belong to, with their role.
+     */
+    get: operations['listTeams']
+    put?: never
+    /**
+     * Create a team with a new or an existing owner
+     * @description Available to the instance administrator. Provide exactly one of `owner` (creates a new owner account) or `ownerUserId` (an existing active user). Error codes: 400 `INVALID_TEAM_OR_OWNER`, `OWNER_NOT_FOUND`; 403 `ADMIN_REQUIRED`; 409 `TEAM_ALREADY_EXISTS`, `OWNER_ALREADY_EXISTS`.
      */
     post: operations['createTeam']
     delete?: never
@@ -61,10 +206,16 @@ export interface components {
       teamName: string
       role: components['schemas']['TeamRole']
     }
+    /** @description Exactly one of `owner` or `ownerUserId` is required. */
     CreateTeamRequest: {
       name: string
       description?: string | null
-      owner: components['schemas']['CreateOwnerRequest']
+      owner?: components['schemas']['CreateOwnerRequest']
+      /**
+       * Format: uuid
+       * @description An existing active user who becomes the owner.
+       */
+      ownerUserId?: string
     }
     CreateOwnerRequest: {
       /** Format: email */
@@ -94,6 +245,63 @@ export interface components {
       code: string
       message: string
       correlationId: string
+    }
+    User: {
+      /** Format: uuid */
+      id: string
+      email: string
+      fullName: string
+      isAdmin: boolean
+      /** Format: date-time */
+      createdAt: string
+    }
+    UserPage: {
+      items: components['schemas']['User'][]
+      page: number
+      size: number
+      /** Format: int64 */
+      total: number
+    }
+    CreateUserRequest: {
+      /** Format: email */
+      email: string
+      fullName: string
+      /** Format: password */
+      initialPassword: string
+    }
+    ResetPasswordRequest: {
+      /** Format: password */
+      password: string
+    }
+    TeamMember: {
+      /** Format: uuid */
+      userId: string
+      email: string
+      fullName: string
+      role: components['schemas']['TeamRole']
+    }
+    TeamSummary: {
+      /** Format: uuid */
+      id: string
+      name: string
+      description?: string | null
+      /** Format: date-time */
+      createdAt: string
+      owner?: components['schemas']['TeamMember'] | null
+      memberCount: number
+      /** @description The caller's role in the team; null when the caller (the administrator) is not a member. */
+      myRole?: components['schemas']['TeamRole'] | null
+    }
+    TeamDetail: components['schemas']['TeamSummary'] & {
+      members: components['schemas']['TeamMember'][]
+    }
+    AddTeamMemberRequest: {
+      /** Format: email */
+      email: string
+    }
+    TransferOwnershipRequest: {
+      /** Format: uuid */
+      userId: string
     }
   }
   responses: {
@@ -143,7 +351,10 @@ export interface components {
       }
     }
   }
-  parameters: never
+  parameters: {
+    TeamId: string
+    UserId: string
+  }
   requestBodies: never
   headers: never
   pathItems: never
@@ -166,6 +377,243 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['MeResponse']
+        }
+      }
+      401: components['responses']['Unauthenticated']
+    }
+  }
+  listUsers: {
+    parameters: {
+      query?: {
+        /** @description Case-insensitive match on full name or email. */
+        query?: string
+        /** @description Zero-based page number. */
+        page?: number
+        size?: number
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description One page of active users ordered by full name */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['UserPage']
+        }
+      }
+      400: components['responses']['BadRequest']
+      401: components['responses']['Unauthenticated']
+      403: components['responses']['Forbidden']
+    }
+  }
+  createUser: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CreateUserRequest']
+      }
+    }
+    responses: {
+      /** @description User created */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['User']
+        }
+      }
+      400: components['responses']['BadRequest']
+      401: components['responses']['Unauthenticated']
+      403: components['responses']['Forbidden']
+      409: components['responses']['Conflict']
+    }
+  }
+  resetUserPassword: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        userId: components['parameters']['UserId']
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ResetPasswordRequest']
+      }
+    }
+    responses: {
+      /** @description Password changed */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      400: components['responses']['BadRequest']
+      401: components['responses']['Unauthenticated']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+    }
+  }
+  deactivateUser: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        userId: components['parameters']['UserId']
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description User deactivated */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      401: components['responses']['Unauthenticated']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      409: components['responses']['Conflict']
+    }
+  }
+  getTeam: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        teamId: components['parameters']['TeamId']
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Team detail */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TeamDetail']
+        }
+      }
+      401: components['responses']['Unauthenticated']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+    }
+  }
+  addTeamMember: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        teamId: components['parameters']['TeamId']
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AddTeamMemberRequest']
+      }
+    }
+    responses: {
+      /** @description Member added */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TeamMember']
+        }
+      }
+      401: components['responses']['Unauthenticated']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      409: components['responses']['Conflict']
+    }
+  }
+  removeTeamMember: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        teamId: components['parameters']['TeamId']
+        userId: components['parameters']['UserId']
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Member removed */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      401: components['responses']['Unauthenticated']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      409: components['responses']['Conflict']
+    }
+  }
+  transferTeamOwnership: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        teamId: components['parameters']['TeamId']
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['TransferOwnershipRequest']
+      }
+    }
+    responses: {
+      /** @description Ownership transferred */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      401: components['responses']['Unauthenticated']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+    }
+  }
+  listTeams: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Teams ordered by name */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TeamSummary'][]
         }
       }
       401: components['responses']['Unauthenticated']
@@ -202,20 +650,8 @@ export interface operations {
           'application/json': components['schemas']['ApiError']
         }
       }
-      /** @description Authentication required */
-      401: {
-        headers: {
-          [name: string]: unknown
-        }
-        content?: never
-      }
-      /** @description Administrator role required */
-      403: {
-        headers: {
-          [name: string]: unknown
-        }
-        content?: never
-      }
+      401: components['responses']['Unauthenticated']
+      403: components['responses']['Forbidden']
       /** @description Team or owner account conflicts with existing data */
       409: {
         headers: {
