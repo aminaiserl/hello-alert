@@ -5,15 +5,14 @@ import com.amina.helloAlert.teams.application.PasswordHasher
 import com.amina.helloAlert.teams.application.TeamOwnerStore
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder
-import org.springframework.security.crypto.password.PasswordEncoder
+import java.time.Clock
 
 @Configuration
 class TeamOwnerConfiguration {
     @Bean
-    fun createTeamWithOwner(store: TeamOwnerStore, passwordHasher: PasswordHasher): CreateTeamWithOwner =
-        CreateTeamWithOwner(store, passwordHasher)
-
-    @Bean
-    fun passwordEncoder(): PasswordEncoder = BCryptPasswordEncoder()
+    fun createTeamWithOwner(
+        store: TeamOwnerStore,
+        passwordHasher: PasswordHasher,
+        clock: Clock,
+    ): CreateTeamWithOwner = CreateTeamWithOwner(store, passwordHasher, clock)
 }

@@ -7,21 +7,21 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class CreateTeamWithOwnerTest {
-
     private val store = InMemoryTeamOwnerStore()
     private val useCase = CreateTeamWithOwner(store, PasswordHasher { "hashed:$it" })
 
     @Test
     fun `creates a team and its owner account together`() {
-        val result = useCase.execute(
-            CreateTeamWithOwnerCommand(
-                name = "Payments",
-                description = "Payment processing",
-                ownerEmail = "owner@example.com",
-                ownerFullName = "Taylor Owner",
-                ownerPassword = "temporary-password",
-            ),
-        )
+        val result =
+            useCase.execute(
+                CreateTeamWithOwnerCommand(
+                    name = "Payments",
+                    description = "Payment processing",
+                    ownerEmail = "owner@example.com",
+                    ownerFullName = "Taylor Owner",
+                    ownerPassword = "temporary-password",
+                ),
+            )
 
         assertEquals("Payments", result.team.name)
         assertEquals("Payment processing", result.team.description)
@@ -76,7 +76,10 @@ class CreateTeamWithOwnerTest {
         assertEquals(1, store.countUsers())
     }
 
-    private fun command(name: String, ownerEmail: String) = CreateTeamWithOwnerCommand(
+    private fun command(
+        name: String,
+        ownerEmail: String,
+    ) = CreateTeamWithOwnerCommand(
         name = name,
         description = null,
         ownerEmail = ownerEmail,

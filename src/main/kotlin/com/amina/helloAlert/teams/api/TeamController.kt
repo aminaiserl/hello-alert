@@ -1,5 +1,6 @@
 package com.amina.helloAlert.teams.api
 
+import com.amina.helloAlert.shared.api.ApiError
 import com.amina.helloAlert.teams.application.CreateTeamWithOwner
 import com.amina.helloAlert.teams.application.CreateTeamWithOwnerCommand
 import com.amina.helloAlert.teams.application.InvalidTeamCreation
@@ -22,23 +23,28 @@ import java.util.UUID
 
 @RestController
 @RequestMapping("/api/v1/teams")
-class TeamController(private val createTeamWithOwner: CreateTeamWithOwner) {
+class TeamController(
+    private val createTeamWithOwner: CreateTeamWithOwner,
+) {
     @PostMapping
     @Operation(
         summary = "Create a team and its owner account",
         description = "Available to the instance administrator.",
         security = [SecurityRequirement(name = "basicAuth")],
     )
-    fun create(@RequestBody request: CreateTeamRequest): ResponseEntity<TeamResponse> {
-        val created = createTeamWithOwner.execute(
-            CreateTeamWithOwnerCommand(
-                name = request.name,
-                description = request.description,
-                ownerEmail = request.owner.email,
-                ownerFullName = request.owner.fullName,
-                ownerPassword = request.owner.defaultPassword,
-            ),
-        )
+    fun create(
+        @RequestBody request: CreateTeamRequest,
+    ): ResponseEntity<TeamResponse> {
+        val created =
+            createTeamWithOwner.execute(
+                CreateTeamWithOwnerCommand(
+                    name = request.name,
+                    description = request.description,
+                    ownerEmail = request.owner.email,
+                    ownerFullName = request.owner.fullName,
+                    ownerPassword = request.owner.defaultPassword,
+                ),
+            )
         return ResponseEntity.status(HttpStatus.CREATED).body(TeamResponse.from(created))
     }
 }
@@ -63,56 +69,61 @@ data class TeamResponse(
     val createdAt: Instant,
 ) {
     companion object {
-        fun from(value: TeamWithOwner) = TeamResponse(
-            id = value.team.id,
-            name = value.team.name,
-            description = value.team.description,
-            owner = OwnerResponse(
-                id = value.owner.id,
-                email = value.owner.email,
-                fullName = value.owner.fullName,
-                role = value.owner.role,
-            ),
-            createdAt = value.team.createdAt,
-        )
+        fun from(value: TeamWithOwner) =
+            TeamResponse(
+                id = value.team.id,
+                name = value.team.name,
+                description = value.team.description,
+                owner =
+                    OwnerResponse(
+                        id = value.owner.id,
+                        email = value.owner.email,
+                        fullName = value.owner.fullName,
+                        role = value.owner.role,
+                    ),
+                createdAt = value.team.createdAt,
+            )
     }
 }
 
-data class OwnerResponse(val id: UUID, val email: String, val fullName: String, val role: String)
+data class OwnerResponse(
+    val id: UUID,
+    val email: String,
+    val fullName: String,
+    val role: String,
+)
 
-data class ApiError(val code: String, val message: String, val correlationId: String)
-
-@RestControllerAdvice
+@RestControllerAdvice(assignableTypes = [TeamController::class])
 class TeamApiExceptionHandler {
     @ExceptionHandler(InvalidTeamCreation::class)
-    fun invalid(exception: InvalidTeamCreation) = errorResponse(
-        HttpStatus.BAD_REQUEST,
-        "INVALID_TEAM_OR_OWNER",
-        exception.message ?: "Invalid team or owner details",
-    )
+    fun invalid(exception: InvalidTeamCreation) =
+        ApiError.response(
+            HttpStatus.BAD_REQUEST,
+            "INVALID_TEAM_OR_OWNER",
+            exception.message ?: "Invalid team or owner details",
+        )
 
     @ExceptionHandler(TeamAlreadyExists::class)
-    fun duplicateTeam(exception: TeamAlreadyExists) = errorResponse(
-        HttpStatus.CONFLICT,
-        "TEAM_ALREADY_EXISTS",
-        exception.message ?: "A team with this name already exists",
-    )
+    fun duplicateTeam(exception: TeamAlreadyExists) =
+        ApiError.response(
+            HttpStatus.CONFLICT,
+            "TEAM_ALREADY_EXISTS",
+            exception.message ?: "A team with this name already exists",
+        )
 
     @ExceptionHandler(OwnerAlreadyExists::class)
-    fun duplicateOwner(exception: OwnerAlreadyExists) = errorResponse(
-        HttpStatus.CONFLICT,
-        "OWNER_ALREADY_EXISTS",
-        exception.message ?: "An account with this email already exists",
-    )
+    fun duplicateOwner(exception: OwnerAlreadyExists) =
+        ApiError.response(
+            HttpStatus.CONFLICT,
+            "OWNER_ALREADY_EXISTS",
+            exception.message ?: "An account with this email already exists",
+        )
 
     @ExceptionHandler(TeamCreationException::class)
-    fun creationError(exception: TeamCreationException) = errorResponse(
-        HttpStatus.CONFLICT,
-        "TEAM_CREATION_CONFLICT",
-        exception.message ?: "Team creation conflict",
-    )
-
-    private fun errorResponse(status: HttpStatus, code: String, message: String) = ResponseEntity
-        .status(status)
-        .body(ApiError(code, message, UUID.randomUUID().toString()))
+    fun creationError(exception: TeamCreationException) =
+        ApiError.response(
+            HttpStatus.CONFLICT,
+            "TEAM_CREATION_CONFLICT",
+            exception.message ?: "Team creation conflict",
+        )
 }

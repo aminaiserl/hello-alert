@@ -5,6 +5,8 @@ import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.stereotype.Component
 
 @Component
-class PasswordEncoderHasher(private val passwordEncoder: PasswordEncoder) : PasswordHasher {
+class PasswordEncoderHasher(
+    private val passwordEncoder: PasswordEncoder,
+) : PasswordHasher {
     override fun hash(rawPassword: String): String = requireNotNull(passwordEncoder.encode(rawPassword))
 }

@@ -21,7 +21,11 @@ fun interface PasswordHasher {
 }
 
 interface TeamOwnerStore {
-    fun createAtomically(team: Team, owner: OwnerAccount, passwordHash: String): TeamWithOwner
+    fun createAtomically(
+        team: Team,
+        owner: OwnerAccount,
+        passwordHash: String,
+    ): TeamWithOwner
 }
 
 class CreateTeamWithOwner(
@@ -40,19 +44,21 @@ class CreateTeamWithOwner(
 
         val now: Instant = clock.instant()
         val ownerId = UUID.randomUUID()
-        val owner = OwnerAccount(
-            id = ownerId,
-            email = email,
-            fullName = fullName,
-            createdAt = now,
-        )
-        val team = Team(
-            id = UUID.randomUUID(),
-            name = teamName,
-            description = command.description?.trim()?.takeIf(String::isNotEmpty),
-            ownerId = ownerId,
-            createdAt = now,
-        )
+        val owner =
+            OwnerAccount(
+                id = ownerId,
+                email = email,
+                fullName = fullName,
+                createdAt = now,
+            )
+        val team =
+            Team(
+                id = UUID.randomUUID(),
+                name = teamName,
+                description = command.description?.trim()?.takeIf(String::isNotEmpty),
+                ownerId = ownerId,
+                createdAt = now,
+            )
 
         return store.createAtomically(team, owner, passwordHasher.hash(command.ownerPassword))
     }
@@ -62,9 +68,13 @@ class CreateTeamWithOwner(
     }
 }
 
-open class TeamCreationException(message: String) : RuntimeException(message)
+open class TeamCreationException(
+    message: String,
+) : RuntimeException(message)
 
-class InvalidTeamCreation(message: String) : TeamCreationException(message)
+class InvalidTeamCreation(
+    message: String,
+) : TeamCreationException(message)
 
 class TeamAlreadyExists : TeamCreationException("A team with this name already exists")
 

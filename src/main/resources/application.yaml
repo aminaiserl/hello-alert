@@ -7,3 +7,28 @@ spring:
     password: ${DATABASE_PASSWORD:helloalert}
   jooq:
     sql-dialect: postgres
+  flyway:
+    # Module migration ranges (see docs/BUILD_PLAN.md) may be merged in any order.
+    out-of-order: true
+  threads:
+    virtual:
+      enabled: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+helloalert:
+  admin:
+    # Bootstrap administrator created on first start when none exists (MVP: change in production).
+    username: ${HELLOALERT_ADMIN_USERNAME:admin}
+    password: ${HELLOALERT_ADMIN_PASSWORD:admin}
+  llm:
+    # none | openai. Choosing an external provider means incident and playbook text is sent to it.
+    provider: ${HELLOALERT_LLM_PROVIDER:none}

@@ -6,6 +6,56 @@ info:
 servers:
   - url: http://localhost:8080
 paths:
+  /api/v1/me:
+    get:
+      operationId: getMe
+      summary: The authenticated user and their team memberships
+      tags: [identity]
+      security:
+        - basicAuth: []
+      responses:
+        '200':
+          description: Current user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeResponse'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+
+  # >>> paths: identity — add identity paths directly below this line
+  #
+  #
+  #
+  # >>> paths: servicecatalog — add servicecatalog paths directly below this line
+  #
+  #
+  #
+  # >>> paths: oncall — add oncall paths directly below this line
+  #
+  #
+  #
+  # >>> paths: knowledge — add knowledge paths directly below this line
+  #
+  #
+  #
+  # >>> paths: alerts — add alerts paths directly below this line
+  #
+  #
+  #
+  # >>> paths: incidents — add incidents paths directly below this line
+  #
+  #
+  #
+  # >>> paths: copilot — add copilot paths directly below this line
+  #
+  #
+  #
+  # >>> paths: postmortem — add postmortem paths directly below this line
+  #
+  #
+  #
+
   /api/v1/teams:
     post:
       operationId: createTeam
@@ -47,7 +97,69 @@ components:
     basicAuth:
       type: http
       scheme: basic
+  responses:
+    Unauthenticated:
+      description: Missing or invalid credentials
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    Forbidden:
+      description: Authenticated but not allowed
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    NotFound:
+      description: Resource not found or not visible
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    Conflict:
+      description: Conflicting state, duplicate, or illegal transition
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    BadRequest:
+      description: Invalid request
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
   schemas:
+    TeamRole:
+      type: string
+      enum: [OWNER, RESPONDER]
+    MeResponse:
+      type: object
+      required: [id, email, fullName, isAdmin, teams]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+        fullName:
+          type: string
+        isAdmin:
+          type: boolean
+        teams:
+          type: array
+          items:
+            $ref: '#/components/schemas/MeTeam'
+    MeTeam:
+      type: object
+      required: [teamId, teamName, role]
+      properties:
+        teamId:
+          type: string
+          format: uuid
+        teamName:
+          type: string
+        role:
+          $ref: '#/components/schemas/TeamRole'
     CreateTeamRequest:
       type: object
       required: [name, owner]
@@ -111,3 +223,35 @@ components:
         correlationId:
           type: string
 
+    # >>> schemas: identity — add identity schemas directly below this line
+    #
+    #
+    #
+    # >>> schemas: servicecatalog — add servicecatalog schemas directly below this line
+    #
+    #
+    #
+    # >>> schemas: oncall — add oncall schemas directly below this line
+    #
+    #
+    #
+    # >>> schemas: knowledge — add knowledge schemas directly below this line
+    #
+    #
+    #
+    # >>> schemas: alerts — add alerts schemas directly below this line
+    #
+    #
+    #
+    # >>> schemas: incidents — add incidents schemas directly below this line
+    #
+    #
+    #
+    # >>> schemas: copilot — add copilot schemas directly below this line
+    #
+    #
+    #
+    # >>> schemas: postmortem — add postmortem schemas directly below this line
+    #
+    #
+    #

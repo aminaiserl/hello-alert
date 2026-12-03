@@ -7,5 +7,5 @@ import org.springframework.boot.runApplication
 class HelloAlertApplication
 
 fun main(args: Array<String>) {
-	runApplication<HelloAlertApplication>(*args)
+    runApplication<HelloAlertApplication>(*args)
 }
