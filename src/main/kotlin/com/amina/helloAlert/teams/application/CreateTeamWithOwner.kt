@@ -1,6 +1,7 @@
 package com.amina.helloAlert.teams.application
 
 import com.amina.helloAlert.identity.application.Actor
+import com.amina.helloAlert.identity.application.EmailAddress
 import com.amina.helloAlert.identity.application.PasswordHasher
 import com.amina.helloAlert.identity.application.TeamAuthorization
 import com.amina.helloAlert.shared.api.Conflict
@@ -9,7 +10,6 @@ import com.amina.helloAlert.teams.domain.OwnerAccount
 import com.amina.helloAlert.teams.domain.Team
 import com.amina.helloAlert.teams.domain.TeamWithOwner
 import java.time.Clock
-import java.util.Locale
 import java.util.UUID
 
 data class CreateTeamWithOwnerCommand(
@@ -65,9 +65,9 @@ class CreateTeamWithOwner(
             is ExistingOwner ->
                 store.createWithExistingOwner(Team(UUID.randomUUID(), teamName, description, owner.userId, now))
             is NewOwner -> {
-                val email = owner.email.trim().lowercase(Locale.ROOT)
+                val email = EmailAddress.normalize(owner.email)
                 val fullName = owner.fullName.trim()
-                if (!EMAIL_PATTERN.matches(email) || fullName.isEmpty() || owner.password.isBlank()) {
+                if (email == null || fullName.isEmpty() || owner.password.isBlank()) {
                     throw InvalidTeamCreation("A valid owner email, owner full name, and owner password are required")
                 }
                 val account = OwnerAccount(id = UUID.randomUUID(), email = email, fullName = fullName, createdAt = now)
@@ -75,10 +75,6 @@ class CreateTeamWithOwner(
                 store.createAtomically(team, account, passwordHasher.hash(owner.password))
             }
         }
-    }
-
-    private companion object {
-        val EMAIL_PATTERN = Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")
     }
 }
 
