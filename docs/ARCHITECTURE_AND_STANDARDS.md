@@ -130,7 +130,7 @@ Every request should have a correlation ID and observable stages: analysis, retr
 - Playbooks: Markdown, single current version, no versioning.
 - Post-mortem: two-person approval (responder, then owner) with the single-approver fallback above.
 - Testing: strict TDD and ContractTests on the backend (Testcontainers PostgreSQL); pragmatic frontend tests (Vitest + Testing Library, one Playwright happy path).
-- Delivery: work lands on `master`; CI (GitHub Actions) runs lint, tests, and builds for both applications on every push and pull request.
+- Delivery: single contributor, no pull requests; work is pushed straight to `main` (git@github.com:aminaiserl/hello-alert.git). CI (GitHub Actions) runs lint, tests, and builds for both applications on every push.
 
 ## Open Decisions
 

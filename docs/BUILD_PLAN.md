@@ -1,12 +1,45 @@
 # Build Plan — MVP Work Packages
 
-Status: active (2026-12-03). This splits the MVP into work packages (WPs) that agents can build in parallel. Product rules live in `ARCHITECTURE_AND_STANDARDS.md`; this file adds the **contracts between modules**, the **ownership boundaries**, and the **order**. If a contract here is wrong, change it in this file in the same commit as the code.
+Status: active, last updated 2026-12-03. **Start with "Progress and how to resume" below.** This splits the MVP into work packages (WPs) that agents can build in parallel. Product rules live in `ARCHITECTURE_AND_STANDARDS.md`; this file adds the **contracts between modules**, the **ownership boundaries**, and the **order**. If a contract here is wrong, change it in this file in the same commit as the code.
+
+## Progress and how to resume
+
+### Done (all on `origin/main`, CI green)
+
+| WP | Delivered | Notes for later work packages |
+|---|---|---|
+| 0 Foundation | CI, ktlint, Testcontainers, DB users and HTTP Basic auth, `TeamAccess`/`TeamAuthorization`, `/api/v1/me`, shared errors and correlation ids, LLM SPI with fallbacks, SPA shell | Also fixed pre-existing bugs: Flyway never ran on Boot 4 (now uses `spring-boot-starter-flyway`), and the Jackson Kotlin module was missing. |
+| WP-A1 identity | Admin users API and page, team list/detail, membership add/remove, ownership transfer, `UserDirectory`. `POST /api/v1/teams` is admin-only again, and the per-controller error handler is gone. | `GET /api/v1/teams` returns every team to the admin and the caller's own teams (with `myRole`) to everyone else. Users-list paging is 0-based (size ≤ 100). Password rule: not blank. |
+| WP-A2 servicecatalog | Services API (list/get for everyone; create/edit/archive for the owner; reassign for the admin), `ServiceDirectory`, Services page, `<ServicePicker value onChange id? disabled? placeholder? />` | `GET /api/v1/services` returns a plain array. `ServiceDirectory.find` ignores archived services, so add a lookup that includes archived ones if alert/incident history needs their names. |
+
+Current test counts: 145 backend tests and 40 frontend tests.
+
+### Next, in order (at most 2 agents at a time; see "Working environment")
+
+1. **WP-A3 oncall** and **WP-A4 knowledge**, which are independent and can run as a pair. An earlier attempt worked out designs that agents can reuse:
+   - A3: the rotation is a pure function of the ordered user ids, the start date and the handoff settings. Shift k goes to `eligible[k mod n]`, where `eligible` keeps only active members. Editing the order applies immediately from the current shift on, because the calendar is a forecast and not history. Overrides win, and the latest created wins when they overlap. The range is capped at 90 days. Migration `V300__oncall_schedules.sql`.
+   - A4: a hand-written ATX-heading parser (handling ``` and ~~~ fences and a preamble section). Chunks have a nullable embedding, so saving still works when the embedding call fails. Hybrid retrieval combines vector cosine and `tsquery` by RRF, with a service boost and `SET LOCAL hnsw.iterative_scan`. OpenAI is called through `RestClient` and tested against a `com.sun.net.httpserver` stub. Section anchors `#sN` let the copilot deep-link.
+2. **WP-B2 packaging + E2E.** Uncommitted Docker work from an interrupted run is in worktree `.claude/worktrees/agent-a24dd18b8d9765c22`: the API `Dockerfile` (temurin 21, non-root, wget health check), `.dockerignore`, `frontend/Dockerfile` (nginx-unprivileged on 8080), `frontend/nginx.conf`, and `api`/`web` services in `compose.yaml` (web on host port 8081). Still to do: Playwright, the e2e CI job, docs, and verification. Resume from there or copy those files.
+3. **WP-B1** alerts + notifications + incidents + timeline (after A3, which provides `OnCallDirectory`).
+4. **WP-C1 copilot** and **WP-C2 postmortem** (after B1 and A4).
+5. **Wave D:** the demo seed (`POST /api/v1/dev/seed`, dev profile), the Playwright happy path of the First Vertical Slice, polish.
+
+### Small follow-ups
+- Servicecatalog UI: the admin team pickers only list teams the page already knows about. Switch them to `GET /api/v1/teams`, which now exists.
+- Identity: team listing filters in memory, which is fine at MVP scale but should become a SQL filter later.
+
+### Working environment (lessons learned)
+- The dev Mac has 4 CPUs and 8 GB RAM, so run **at most 2 agents at once**: one in the main checkout on `main`, one in a worktree. Five parallel agents once filled the disk and all failed.
+- New worktrees are created from the remote's initial commit, so start with `git merge --ff-only main`. When finished, delete the worktree's `frontend/node_modules` and run `./gradlew clean`.
+- Node 22 comes from nvm: `export PATH=$HOME/.nvm/versions/node/v22.23.5/bin:$PATH`. Agents may not source `nvm.sh`, and the system `node` is v16.
+- The repo lives in iCloud-synced `~/Documents`, so `fileproviderd` uploads build output and can offload tracked files. This once emptied `gradlew`; `git checkout -- <file>` restores them. Moving the repo out of iCloud (e.g. to `~/Projects`) is recommended.
+- Frontend tests use generous timeouts (5 s async, 30 s per test) because of machine load.
 
 ## Waves
 
 | Wave | Work packages (run in parallel) | Depends on |
 |------|----------------------------------|------------|
-| 0 (done) | Foundation: CI, auth, shared errors, TeamAccess, LLM ports, SPA shell | — |
+| 0 | Foundation: CI, auth, shared errors, TeamAccess, LLM ports, SPA shell | — |
 | A | WP-A1 identity · WP-A2 servicecatalog · WP-A3 oncall · WP-A4 knowledge | Foundation |
 | B | WP-B1 alerts + notifications + incidents + timeline · WP-B2 packaging + E2E harness | Wave A |
 | C | WP-C1 copilot · WP-C2 postmortem | Wave B |
@@ -63,7 +96,7 @@ Every WP delivers **backend + frontend + OpenAPI + tests** for its module, and l
 2. `./gradlew ktlintCheck build` is green (run `./gradlew ktlintFormat` first).
 3. Frontend checks are green.
 4. The OpenAPI contract is updated and the client regenerated.
-5. Merged onto `master` as one or a few focused commits.
+5. Merged onto `main` as one or a few focused commits, then pushed to `origin/main`. There are no pull requests.
 
 ## Permission matrix (MVP)
 

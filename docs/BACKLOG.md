@@ -1,5 +1,7 @@
 # MVP Backlog
 
+Progress, the next steps, and how to resume are tracked in `BUILD_PLAN.md` ("Progress and how to resume").
+
 Priorities: **P0** blocks the working vertical slice; **P1** is needed for a safe pilot; **P2** is an improvement after the first pilot. Estimates are intentionally omitted until integrations and acceptance criteria are clear. Product decisions agreed so far are recorded below; unchecked Epic 0 items remain open.
 
 ## Epic 0 — Requirements and Foundations
@@ -42,19 +44,19 @@ Priorities: **P0** blocks the working vertical slice; **P1** is needed for a saf
 
 ## Epic 1 — Application Foundation and API
 
-- [ ] **P0** Implement the documented hexagonal architecture and module boundaries.
+- [x] **P0** Implement the documented hexagonal architecture and module boundaries.
 - [x] **P0** Establish the test foundation for red-green-refactor TDD and shared ContractTest suites.
-- [ ] **P0** Define how in-memory and production implementations are provided behind the same port for ContractTest runs.
-- [ ] **P0** Implement local account authentication, team membership, and owner/responder authorization.
-- [ ] **P0** Define REST API contracts, validation, stable error responses, and correlation IDs.
+- [x] **P0** Define how in-memory and production implementations are provided behind the same port for ContractTest runs.
+- [x] **P0** Implement local account authentication, team membership, and owner/responder authorization.
+- [x] **P0** Define REST API contracts, validation, stable error responses, and correlation IDs.
 - [ ] **P0** Add health/readiness endpoints and an initial Docker Compose deployment.
 - [x] **P1** Add an OpenAPI specification and API compatibility rules.
 - [ ] **P1** Keep the authentication boundary replaceable so an SSO adapter can be added later.
 
 ## Epic 2 — Teams, Services, Schedules, and Alerts
 
-- [ ] **P0** Implement teams, memberships, owner/responder roles, and team-scoped authorization.
-- [ ] **P0** Implement team-owned services with exactly one owning team; resolve a submitted alert's team from its selected service.
+- [x] **P0** Implement teams, memberships, owner/responder roles, and team-scoped authorization.
+- [x] **P0** Implement team-owned services with exactly one owning team (`ServiceDirectory`); resolving an alert's team is part of WP-B1.
 - [ ] **P0** Implement weekly schedules with a team timezone and one primary responder per shift.
 - [ ] **P0** Implement manual alert creation requiring title, description, service, and severity (1–3); record reporter and timestamps.
 - [ ] **P0** Implement alert states and allowed transitions: Created, Acknowledged, Resolved, Closed.
