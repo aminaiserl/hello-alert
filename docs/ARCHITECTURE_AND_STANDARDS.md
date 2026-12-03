@@ -1,6 +1,6 @@
 # Architecture and Development Standards
 
-Status: working proposal for the MVP. This document records initial decisions and assumptions; integration and operational details will be refined as requirements become clearer.
+Status: agreed MVP direction (updated 2026-12-03). Decisions made in the 2026-12-03 requirements session are recorded in "MVP Scope" and "Decisions 2026-12-03"; the work breakdown lives in `BUILD_PLAN.md`.
 
 ## Product Goal
 
@@ -17,18 +17,25 @@ The first version will:
 - Notify the active primary on-call responder in-app. Team owners configure the team's weekly handoff day/time in its timezone and acknowledgement timeout (10 minutes by default; configurable from 1 to 60 minutes). If the responder does not acknowledge within that timeout, retry once and then notify the team owner. If there is no active schedule or eligible on-call responder, notify every team member, including the owner. The initial notification channel is in-app; no external paging integration is included.
 - Keep alerts and incidents as separate records. An alert can exist without an incident; responders can link multiple alerts to one incident. Incidents have their own timeline and explicit state transitions.
 - Start with alert states `Created → Acknowledged → Resolved → Closed` and incident states `Open → Investigating → Resolved → Closed`. Closing an incident automatically closes its linked alerts. Teams may configure the alert lifecycle in a later iteration.
-- Let team owners create, edit, and archive team-owned playbooks in the application as Markdown records, with a title and optional service tags. Retrieve relevant knowledge only from the current team's playbooks and post-mortems, and provide source references with recommendations.
-- Continuously update an editable incident-linked post-mortem draft with summary, customer impact, detection, timeline, response/actions, root cause, resolution, and follow-up items. Use incident timeline events and responder-entered notes as input. A human must approve it before it becomes final.
-- Define a general LLM SPI that allows provider implementations to be replaced or added. The instance administrator configures one provider/model per instance, with local and external model options.
+- Let team owners create (paste or upload a `.md` file), edit, and archive team-owned playbooks as Markdown records with a title and optional service tags. A playbook has exactly one current version: editing overwrites it and there is no version history. Retrieve relevant knowledge only from the current team's playbooks and approved post-mortems, and provide source references with recommendations.
+- Provide a runbook copilot on the incident page: it proposes the next playbook steps and the shell commands to run, derived only from the team's playbooks (fenced code blocks), with placeholders filled from alert/incident data, a rationale, a confidence level, and a source reference to the playbook section. The engineer copies and runs commands themselves and records each step as ran, failed (optionally with pasted output), or skipped; those outcomes go to the incident timeline. The system never executes commands.
+- Continuously update an editable incident-linked post-mortem draft with summary, customer impact, detection, timeline, response/actions, root cause, resolution, and follow-up items. Use incident timeline events, responder-entered notes, and copilot step outcomes as input. Any team member may edit the draft; sections a human edited are not overwritten by the assistant. Finalization requires two approvals: first an incident responder, then the team owner (distinct people). If the incident commander is the owner or the team has no other member, the owner's approval alone finalizes it and the audit record says so. Any edit after an approval invalidates collected approvals. Approved post-mortems are locked and indexed for retrieval.
+- Define a general LLM SPI that allows provider implementations to be replaced or added. The instance administrator configures one provider/model per instance through configuration (`helloalert.llm.*`). The first provider is OpenAI (chat with structured outputs + embeddings); without a provider, AI features degrade gracefully (deterministic retrieval and drafts) and embeddings use a local hashing model.
 - Require explicit instance-administrator opt-in when configuring an external LLM provider, acknowledging that configured incident and knowledge data may be sent to that provider. Exclude raw incident text from application logs by default and make data retention configurable.
 - Keep operational records until explicitly deleted by default; allow the instance administrator to configure retention.
 - Be self-hostable as a single-tenant application, initially packaged for Docker Compose.
 
-Unless requirements change, the MVP excludes autonomous action execution, complex multi-agent workflows, training a custom model, real-time telemetry processing, a full UI, and integrations with multiple incident-management systems.
+- Ship a React web UI (Vite, TypeScript, shadcn/ui + Tailwind, React Router, TanStack Query, OpenAPI-generated client) in `frontend/`, alongside the Spring Boot API.
+- Alerts are created manually (UI or API) only.
+- On-call uses an ordered weekly rotation per team that advances automatically at the team's handoff day/time in its timezone, plus one-off overrides (swaps, vacations), with a calendar of upcoming shifts.
+- Authentication for the MVP is HTTP Basic against database users (email + password); the SPA keeps credentials in `sessionStorage`. A session/SSO login replaces this later.
+- In-app notifications are delivered by polling (the SPA polls every ~10 s); push transport is a later improvement.
+
+Unless requirements change, the MVP excludes command execution by the system, PDF playbooks, playbook version history, webhook/monitoring alert sources, complex multi-agent workflows, training a custom model, real-time telemetry processing, and integrations with multiple incident-management systems.
 
 ## Architectural Direction
 
-Start with a Kotlin and Spring Boot modular monolith built using hexagonal architecture (ports and adapters). This keeps development and operation simple while establishing boundaries that can be split into services later if needed.
+The repository holds two applications: the Kotlin/Spring Boot API (root Gradle project) and the React SPA (`frontend/`). Start with a Kotlin and Spring Boot modular monolith built using hexagonal architecture (ports and adapters). This keeps development and operation simple while establishing boundaries that can be split into services later if needed.
 
 Suggested modules or bounded contexts:
 
@@ -36,6 +43,7 @@ Suggested modules or bounded contexts:
 - `incident`: incident lifecycle, alert associations, timeline, and status history.
 - `assessment`: incident information extraction, evidence, rationale, and confidence.
 - `knowledge`: team-owned playbooks and post-mortems, ingestion, embeddings, and retrieval.
+- `copilot`: runbook step and command suggestions for an incident, and step outcomes.
 - `postmortem`: incident-linked draft generation, editing, review, approval, and finalization.
 - `servicecatalog`: team-owned services and their single owning team.
 - `oncall`: schedules, shifts, and escalation rules.
@@ -113,6 +121,17 @@ Modules communicate through another module's public application API, not its int
 
 Every request should have a correlation ID and observable stages: analysis, retrieval, context lookup, recommendation generation, and approval or execution. MVP quality measures include structured-field extraction quality, top-k retrieval relevance, the share of recommendations with verifiable sources, and failure rates for external dependencies. If AI severity suggestions are added later, evaluate their accuracy separately against a labeled example set. Do not reduce model quality to one score without reviewing errors by category.
 
+## Decisions 2026-12-03
+
+- Frontend: React SPA in `frontend/` (see MVP Scope). Backend stays Kotlin + Spring Boot + PostgreSQL (jOOQ, Flyway, pgvector).
+- Depth priority: platform first (identity, services, on-call rotation, routing/escalation, lifecycles, timeline), with thinner but complete AI features.
+- Copilot: suggest + copy only; commands must come verbatim (modulo placeholder values) from playbook code blocks; the server rejects any suggested command not found in a playbook.
+- LLM: OpenAI behind the SPI; tests never call a live model.
+- Playbooks: Markdown, single current version, no versioning.
+- Post-mortem: two-person approval (responder, then owner) with the single-approver fallback above.
+- Testing: strict TDD and ContractTests on the backend (Testcontainers PostgreSQL); pragmatic frontend tests (Vitest + Testing Library, one Playwright happy path).
+- Delivery: work lands on `master`; CI (GitHub Actions) runs lint, tests, and builds for both applications on every push and pull request.
+
 ## Open Decisions
 
-The following details remain to be agreed before the relevant implementation work: password/session policy for local accounts; deletion/redaction and backup policy; post-mortem editing and approval permissions; detailed authorization boundaries for team owners and responders; service catalog fields and ownership-change behavior; concrete LLM provider implementations and their configuration requirements; and deployment/availability expectations beyond the initial single-tenant Docker Compose target.
+Still to be agreed: session/SSO login replacing Basic auth; password policy; deletion/redaction and backup policy; data retention configuration; deployment/availability expectations beyond the single-tenant Docker Compose target.

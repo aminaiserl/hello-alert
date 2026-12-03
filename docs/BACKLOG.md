@@ -21,27 +21,34 @@ Priorities: **P0** blocks the working vertical slice; **P1** is needed for a saf
 - The incident-linked post-mortem draft includes summary, customer impact, detection, timeline, response/actions, root cause, resolution, and follow-up items. It updates from incident timeline events and responder-entered notes and requires human approval before finalization.
 - The initial deployment target is a self-hosted, single-tenant application packaged with Docker Compose.
 - Assistant-proposed consequential actions require human approval before execution.
+- (2026-12-03) A React SPA (`frontend/`) is in scope. Alerts stay manual-only. Platform features get depth first; see `BUILD_PLAN.md` for the work packages.
+- (2026-12-03) Playbooks are Markdown (paste or `.md` upload) with a single current version; no PDF and no version history.
+- (2026-12-03) The runbook copilot suggests playbook-derived commands with filled placeholders and sources; engineers copy/run them and record outcomes. The system never executes commands.
+- (2026-12-03) OpenAI is the first LLM provider behind the SPI; embeddings in pgvector.
+- (2026-12-03) On-call: ordered weekly rotation with automatic handoff plus overrides.
+- (2026-12-03) Post-mortem: two-person approval (incident responder, then owner), single-approver fallback when the commander is the owner or the team has one member.
+- (2026-12-03) MVP auth is HTTP Basic against database users; notifications are polled by the SPA.
 
 ### Remaining decisions
 
 - [ ] **P1** Confirm whether the 10-minute default and 1–60 minute configurable range for acknowledgement timeout fit pilot teams.
-- [ ] **P0** Define local password/session policy and detailed owner/responder permission boundaries.
+- [ ] **P0** Define local password/session policy (MVP: Basic auth, see BUILD_PLAN) and detailed owner/responder permission boundaries (MVP matrix in BUILD_PLAN).
 - [ ] **P1** Define deletion/redaction and backup/restore behavior for operational and audit records, including handling of incident data sent to an external LLM.
-- [ ] **P1** Define post-mortem editing and archival details; playbook creation/edit/archive uses Markdown records with a title and optional service tags.
-- [ ] **P1** Define details of the post-mortem edit and approval workflow, including whether approval requires a particular responder/owner role.
-- [ ] **P1** Select concrete LLM provider implementations and define their configuration requirements behind the general SPI.
-- [ ] **P1** Define service catalog fields and behavior when service ownership changes.
+- [x] **P1** Define post-mortem editing and archival details; playbook creation/edit/archive uses Markdown records with a title and optional service tags.
+- [x] **P1** Define details of the post-mortem edit and approval workflow, including whether approval requires a particular responder/owner role.
+- [x] **P1** Select concrete LLM provider implementations and define their configuration requirements behind the general SPI (OpenAI; `helloalert.llm.*`).
+- [x] **P1** Define service catalog fields and behavior when service ownership changes (see BUILD_PLAN WP-A2).
 - [ ] **P1** Define availability and operational requirements beyond the initial Docker Compose target.
 
 ## Epic 1 — Application Foundation and API
 
 - [ ] **P0** Implement the documented hexagonal architecture and module boundaries.
-- [ ] **P0** Establish the test foundation for red-green-refactor TDD and shared ContractTest suites.
+- [x] **P0** Establish the test foundation for red-green-refactor TDD and shared ContractTest suites.
 - [ ] **P0** Define how in-memory and production implementations are provided behind the same port for ContractTest runs.
 - [ ] **P0** Implement local account authentication, team membership, and owner/responder authorization.
 - [ ] **P0** Define REST API contracts, validation, stable error responses, and correlation IDs.
 - [ ] **P0** Add health/readiness endpoints and an initial Docker Compose deployment.
-- [ ] **P1** Add an OpenAPI specification and API compatibility rules.
+- [x] **P1** Add an OpenAPI specification and API compatibility rules.
 - [ ] **P1** Keep the authentication boundary replaceable so an SSO adapter can be added later.
 
 ## Epic 2 — Teams, Services, Schedules, and Alerts
@@ -88,6 +95,18 @@ Priorities: **P0** blocks the working vertical slice; **P1** is needed for a saf
 - [ ] **P1** Add shared ContractTest suites for in-memory and production persistence/retrieval implementations.
 - [ ] **P1** Generate and continuously update an editable draft post-mortem from incident timeline and responder input.
 - [ ] **P1** Require authorized human review and approval before finalizing a post-mortem.
+
+## Epic 5b — Runbook Copilot
+
+- [ ] **P0** Extract steps and commands (fenced code blocks, placeholders) from Markdown playbooks deterministically.
+- [ ] **P0** Suggest next steps for an incident with filled placeholders, rationale, confidence, and playbook section references; reject commands not present in a playbook.
+- [ ] **P0** Record step outcomes (ran/failed with output/skipped) on the incident timeline.
+- [ ] **P1** Degrade to retrieval-only suggestions when no LLM provider is configured.
+
+## Epic 7 — Web UI
+
+- [ ] **P0** React SPA shell, sign-in, navigation, and per-feature pages for every module.
+- [ ] **P1** Playwright happy-path E2E of the first vertical slice.
 
 ## Epic 6 — Consequential Actions, Security, and Pilot
 

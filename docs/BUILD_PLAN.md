@@ -1,0 +1,253 @@
+# Build Plan — MVP Work Packages
+
+Status: active (2026-12-03). This splits the MVP into work packages (WPs) that agents can build in parallel. Product rules live in `ARCHITECTURE_AND_STANDARDS.md`; this file adds the **contracts between modules**, the **ownership boundaries**, and the **order**. If a contract here is wrong, change it in this file in the same commit as the code.
+
+## Waves
+
+| Wave | Work packages (run in parallel) | Depends on |
+|------|----------------------------------|------------|
+| 0 (done) | Foundation: CI, auth, shared errors, TeamAccess, LLM ports, SPA shell | — |
+| A | WP-A1 identity · WP-A2 servicecatalog · WP-A3 oncall · WP-A4 knowledge | Foundation |
+| B | WP-B1 alerts + notifications + incidents + timeline · WP-B2 packaging + E2E harness | Wave A |
+| C | WP-C1 copilot · WP-C2 postmortem | Wave B |
+| D | Integration pass: E2E happy path of the First Vertical Slice, docs, polish | Wave C |
+
+Every WP delivers **backend + frontend + OpenAPI + tests** for its module, and leaves `./gradlew ktlintCheck build` and the frontend checks (below) green.
+
+## Rules for every work package
+
+### Ownership (avoid merge conflicts)
+
+- Backend code only under `src/main/kotlin/com/amina/helloAlert/<module>/` and `src/test/kotlin/com/amina/helloAlert/<module>/`.
+- Frontend code only under `frontend/src/features/<module>/`. Register routes and nav in that folder's `index.ts`. Do not edit `frontend/src/app/*`, `frontend/src/components/layout/*`, or another feature's folder. If you need a shadcn component that is missing, add it with `npx shadcn@latest add <name>` (it lands in `frontend/src/components/ui/`, which is shared and append-only), then fix the import: shadcn sometimes writes `from "cn"`, which must be `from "@/lib/utils"`.
+- OpenAPI: edit `docs/api/openapi.yaml` only **directly below your module's `# >>> paths: <module>` and `# >>> schemas: <module>` anchors**. Tag operations with your module name. Then run `npm run gen:api` in `frontend/` and commit `src/api/schema.d.ts`.
+- Flyway migrations: use only your module's version range. Name files `V<n>__<module>_<what>.sql`. `spring.flyway.out-of-order` is on, so ranges may land in any order.
+
+| Module | Migration versions | Backend package | Frontend folder |
+|---|---|---|---|
+| identity | V100–V199 | `identity`, `teams` | `features/identity` |
+| servicecatalog | V200–V299 | `servicecatalog` | `features/servicecatalog` |
+| oncall | V300–V399 | `oncall` | `features/oncall` |
+| knowledge | V400–V499 | `knowledge`, `integrations/openai` | `features/knowledge` |
+| alerts (+notifications) | V500–V599 | `alerts`, `notifications` | `features/alerts` |
+| incidents (+timeline) | V600–V699 | `incidents` | `features/incidents` |
+| copilot | V700–V799 | `copilot` | `features/copilot` |
+| postmortem | V800–V899 | `postmortem` | `features/postmortem` |
+
+- A module may add foreign keys only to `users`, `teams`, and tables of modules in **earlier waves**. A module never reads or writes another module's tables in code; it calls that module's public application API (the interfaces below).
+
+### Backend conventions
+
+- Hexagonal: `<module>/domain` (pure Kotlin), `<module>/application` (use cases + ports + the module's **public API interfaces**), `<module>/infrastructure` (jOOQ adapters, Spring config), `<module>/api` (REST controllers + DTOs).
+- Use cases take an `Actor` (from `CurrentActor` in the controller) and authorize with `TeamAuthorization` (`requireMember`/`requireOwner`/`requireAdmin`); the administrator passes every team check.
+- Throw subclasses of `shared.api.ValidationFailed`/`Forbidden`/`NotFound`/`Conflict`/`DependencyUnavailable` with a stable `code` (e.g. `ALERT_NOT_FOUND`, `ILLEGAL_ALERT_TRANSITION`). `GlobalExceptionHandler` maps them; do not write per-controller handlers.
+- Inject `java.time.Clock`; never call `Instant.now()` in domain/application code.
+- jOOQ via `DSLContext` with plain SQL (no code generation). Soft delete with `deleted_at`, filtered in every ordinary read.
+- Every port with a jOOQ adapter also has an in-memory adapter and a shared `*Contract` test suite run against both (see `identity/application/TeamAccessContract`).
+- Integration tests: annotate with `@IntegrationTest`, autowire `TestFixtures` (seed users/teams/members), and use `TestHttp(port)` with `Credentials`. Tests share one database, so use unique names and emails.
+- Cross-module reactions use Spring `ApplicationEventPublisher` with event classes in the publisher's `application.events` package. Listeners use `@TransactionalEventListener(phase = AFTER_COMMIT)`, or `@EventListener` when they must run in the same transaction.
+- Never log incident, alert, playbook, or postmortem free text. Log ids only.
+- Background jobs: `@Scheduled` methods in `infrastructure`, polling due rows with `SELECT … FOR UPDATE SKIP LOCKED` so they are safe with several app instances. `@EnableScheduling` is added by WP-B1.
+
+### Frontend conventions
+
+- Data: TanStack Query + `api`/`unwrap` from `@/api/client` (typed from the generated schema). Query keys start with the module name: `['alerts', 'list', filters]`.
+- UI: shadcn/ui components from `@/components/ui/*`, page frame `PageHeader` from `@/components/layout/PageHeader`, toasts via `sonner` (`toast.success`). Use the severity colors `text-sev-critical`, `bg-sev-high/15` and so on.
+- Current user: `useMe()` (`isAdmin`, `teams[]` with `role`). Hide controls the user cannot use, but the backend is the authority.
+- Tests: Vitest + Testing Library, using `mockApi` and `renderWithProviders`/`renderApp` from `@/test/*`. Cover each page's main flow and its error state.
+- Checks (all must pass): `npm run lint && npm run format:check && npm run typecheck && npm test && npm run build`, plus `npm run gen:api` with no resulting diff.
+
+### Definition of done for a WP
+
+1. TDD: each behaviour starts as a failing test, both backend and frontend.
+2. `./gradlew ktlintCheck build` is green (run `./gradlew ktlintFormat` first).
+3. Frontend checks are green.
+4. The OpenAPI contract is updated and the client regenerated.
+5. Merged onto `master` as one or a few focused commits.
+
+## Permission matrix (MVP)
+
+| Capability | Admin | Team owner | Team responder | Other authenticated user |
+|---|---|---|---|---|
+| Create users, reset passwords, create teams | ✓ | | | |
+| Manage team membership | ✓ | own team | | |
+| Manage services of a team | ✓ | own team | | |
+| Reassign a service to another team | ✓ | | | |
+| Manage rotation, overrides, team settings | ✓ | own team | | |
+| Manage playbooks | ✓ | own team | | |
+| Read playbooks, schedules, members | ✓ | own team | own team | |
+| List all services (to report an alert) | ✓ | ✓ | ✓ | ✓ |
+| Create an alert | ✓ | ✓ | ✓ | ✓ |
+| Acknowledge/resolve alerts, manage incidents, use copilot | ✓ | own team | own team | |
+| Edit postmortem draft | ✓ | own team | own team | |
+| Approve postmortem | per two-person rule | owner step | responder step | |
+
+## Public module APIs (contracts)
+
+Kotlin signatures that consumers code against. The owning WP implements them, as both a jOOQ and an in-memory adapter, and exposes the jOOQ adapter as a Spring bean.
+
+### identity (WP-A1) — already present: `TeamAccess`, `TeamAuthorization`, `Actor`, `CurrentActor`
+
+WP-A1 adds:
+```kotlin
+// identity.application
+interface UserDirectory {
+    fun find(userId: UUID): UserSummary?          // active users only
+    fun findAll(userIds: Collection<UUID>): List<UserSummary>
+}
+data class UserSummary(val id: UUID, val email: String, val fullName: String)
+```
+
+### servicecatalog (WP-A2)
+```kotlin
+// servicecatalog.application
+interface ServiceDirectory {
+    fun find(serviceId: UUID): ServiceInfo?       // active services only
+    fun listForTeam(teamId: UUID): List<ServiceInfo>
+}
+data class ServiceInfo(val id: UUID, val name: String, val teamId: UUID, val teamName: String)
+```
+
+### oncall (WP-A3)
+```kotlin
+// oncall.application
+interface OnCallDirectory {
+    /** The primary responder on call for [teamId] at [at]: override first, then rotation. Null if none. */
+    fun currentResponder(teamId: UUID, at: Instant): OnCallAssignment?
+    fun settings(teamId: UUID): TeamOnCallSettings  // defaults if never configured
+}
+data class OnCallAssignment(val userId: UUID, val startsAt: Instant, val endsAt: Instant, val source: Source) {
+    enum class Source { ROTATION, OVERRIDE }
+}
+data class TeamOnCallSettings(val timezone: ZoneId, val handoffDay: DayOfWeek, val handoffTime: LocalTime, val ackTimeout: Duration)
+```
+A responder who has left the team (no active membership) is skipped, so `currentResponder` may return null.
+
+### knowledge (WP-A4)
+```kotlin
+// knowledge.application
+interface KnowledgeRetriever {
+    /** Team-scoped hybrid search (pgvector cosine + Postgres full text) over playbook sections and approved postmortems. */
+    fun search(teamId: UUID, query: String, limit: Int = 8, serviceId: UUID? = null): List<KnowledgeHit>
+}
+data class KnowledgeHit(
+    val sourceType: SourceType,                  // PLAYBOOK | POSTMORTEM
+    val sourceId: UUID,                          // playbook id or postmortem id
+    val sourceTitle: String,
+    val sectionId: String,                       // stable within the source, e.g. "s3"
+    val sectionHeading: String,                  // e.g. "Restart the API"
+    val excerpt: String,                         // markdown text of the section (bounded, ~2k chars)
+    val score: Double,
+)
+enum class SourceType { PLAYBOOK, POSTMORTEM }
+
+interface PlaybookCatalog {
+    fun get(playbookId: UUID): PlaybookDocument?   // active only
+    fun listForTeam(teamId: UUID, serviceId: UUID? = null): List<PlaybookDocument>
+}
+data class PlaybookDocument(val id: UUID, val teamId: UUID, val title: String, val serviceIds: Set<UUID>, val sections: List<PlaybookSection>, val updatedAt: Instant)
+data class PlaybookSection(val id: String, val heading: String, val level: Int, val markdown: String, val commands: List<PlaybookCommand>)
+data class PlaybookCommand(
+    val id: String,                // "<sectionId>.c<n>", stable while the playbook is unchanged
+    val language: String?,         // fence info string, e.g. "bash"
+    val template: String,          // exact code block text
+    val placeholders: List<String> // names found in the template: <name>, {{name}}, ${NAME}
+)
+
+interface KnowledgeIndexer {
+    /** Upserts a non-playbook document (used by postmortem on approval). Idempotent by (sourceType, sourceId). */
+    fun index(teamId: UUID, sourceType: SourceType, sourceId: UUID, title: String, markdown: String, serviceIds: Set<UUID>)
+    fun remove(sourceType: SourceType, sourceId: UUID)
+}
+```
+Markdown is parsed deterministically, with no LLM: split it into sections by headings and take the commands from fenced code blocks. Embeddings come from the configured `EmbeddingModel` (dimension 1536). Store them as `vector(1536)` with an HNSW index. Use `CREATE EXTENSION IF NOT EXISTS vector` in the first knowledge migration.
+
+### alerts + notifications + incidents (WP-B1)
+```kotlin
+// incidents.application
+interface IncidentReader {
+    fun get(incidentId: UUID): IncidentView?
+}
+data class IncidentView(
+    val id: UUID, val teamId: UUID, val number: Long, val title: String, val status: IncidentStatus,
+    val severity: Int, val commanderId: UUID?, val serviceIds: Set<UUID>, val alerts: List<LinkedAlert>,
+    val openedAt: Instant, val resolvedAt: Instant?, val closedAt: Instant?,
+)
+data class LinkedAlert(val id: UUID, val title: String, val description: String, val serviceId: UUID, val severity: Int, val createdAt: Instant)
+enum class IncidentStatus { OPEN, INVESTIGATING, RESOLVED, CLOSED }
+
+interface IncidentTimeline {
+    fun append(incidentId: UUID, entry: NewTimelineEntry): TimelineEntry
+    fun list(incidentId: UUID): List<TimelineEntry>   // ordered by occurredAt, then sequence
+}
+data class NewTimelineEntry(
+    val type: String,            // e.g. STATUS_CHANGED, NOTE, ALERT_LINKED, SEVERITY_CHANGED, COPILOT_STEP_RAN, POSTMORTEM_APPROVED
+    val actorId: UUID?,          // null = system
+    val summary: String,         // one human-readable line
+    val details: Map<String, Any?> = emptyMap(), // JSON-serializable
+    val occurredAt: Instant,
+)
+data class TimelineEntry(val id: UUID, val incidentId: UUID, val sequence: Long, val type: String, val actorId: UUID?, val summary: String, val details: Map<String, Any?>, val occurredAt: Instant)
+
+// incidents.application.events — published after commit
+data class IncidentTimelineChanged(val incidentId: UUID, val teamId: UUID, val entryId: UUID)
+data class IncidentStatusChanged(val incidentId: UUID, val teamId: UUID, val from: IncidentStatus, val to: IncidentStatus)
+```
+The incident commander defaults to the responder who created the incident. Alert and incident severity use 1 = Critical, 2 = High, 3 = Moderate, and an incident's severity is the most severe of its linked alerts unless changed with a reason.
+
+## Work packages
+
+### WP-A1 identity — users, teams, membership (BE + FE)
+- Admin creates users (`POST /api/v1/users`: email, fullName, initialPassword), lists them (search, paging), resets passwords, and deactivates users (soft delete; deactivated users fail authentication).
+- Admin lists all teams; members list their own teams. Team detail returns its members.
+- Admin creates teams through the existing `POST /api/v1/teams`. Extend it to accept `ownerUserId` (an existing user) as an alternative to creating the owner inline.
+- The owner (or admin) adds an existing user by email as RESPONDER and removes members. Admin transfers ownership atomically: the old owner becomes RESPONDER. The sole owner cannot be removed.
+- Implement `UserDirectory`.
+- FE: Teams list → team detail (members tab with add/remove for owners), plus an admin "Users" page (nav visible only to admins). Other modules add their own team-scoped pages under `/teams/:teamId/...`.
+
+### WP-A2 servicecatalog (BE + FE)
+- A service has a name (unique case-insensitively among active services), a description, an owning team, and an optional runbook link. Owners create, edit and archive their team's services.
+- Only the admin reassigns a service to another team. Existing alerts and incidents keep the team they were routed to. Future alerts route to the new team.
+- `GET /api/v1/services` lists all active services, with team name, for every authenticated user (the reporter's picker). Implement `ServiceDirectory`.
+- FE: a Services page (all services, filter by team, create/edit for owners) and a service picker component exported from `features/servicecatalog` (`<ServicePicker value onChange />`), which WP-B1 uses in the alert form.
+
+### WP-A3 oncall — rotation + overrides (BE + FE)
+- Team settings: timezone (IANA), handoff day and time, and acknowledgement timeout (1–60 min, default 10).
+- Rotation: an ordered list of team members and a start week. The responder changes at every handoff, keeps cycling, and skips non-members. Owners edit the order, and changes take effect from the current shift onwards.
+- Overrides: a user, a start and an end. They win over the rotation, the latest-created one wins when overrides overlap, and owners create and delete them.
+- `GET /api/v1/teams/{teamId}/oncall/shifts?from&to` returns the computed shifts for the calendar. `GET /api/v1/teams/{teamId}/oncall/current` returns the current shift. Implement `OnCallDirectory`, with heavy unit tests on timezone and DST behaviour around handoff.
+- FE: an On-call page: pick a team (from `me.teams`), see who is on call now plus a calendar or list of the next 8 weeks, and an editor for rotation order, settings and overrides (owners).
+
+### WP-A4 knowledge — playbooks + retrieval + OpenAI adapter (BE + FE)
+- Playbooks: title, Markdown body (paste, or upload a `.md` file of at most 1 MB), and service tags (services of the same team). Owners create, edit (overwriting) and archive them. Members read them. Parse them into sections and commands on save.
+- Indexing: section chunks are stored with embeddings and a `tsvector`, and re-indexed on edit. `KnowledgeRetriever` does hybrid ranking (vector + full text, reciprocal rank fusion), boosted when the service matches. Implement `PlaybookCatalog`, `KnowledgeRetriever` and `KnowledgeIndexer`.
+- `POST /api/v1/teams/{teamId}/knowledge/search` (members) is used for debugging and the UI.
+- `integrations/openai`: `OpenAiChatModel` (Responses or Chat Completions API with JSON-schema structured outputs, timeout, bounded retry, mapping errors to `LlmUnavailable`) and `OpenAiEmbeddingModel` (`text-embedding-3-small`, batching). Use Spring `RestClient`, not an SDK. Config: `helloalert.llm.provider=openai`, `helloalert.llm.openai.api-key` (env `OPENAI_API_KEY`), `helloalert.llm.openai.chat-model` (default `gpt-5-mini`), `helloalert.llm.openai.embedding-model`, `helloalert.llm.openai.base-url`. Add an admin opt-in guard: startup fails unless `helloalert.llm.external-data-sharing-acknowledged=true` when the provider is external. Test against a local stub HTTP server (`com.sun.net.httpserver` or MockWebServer), never the real API.
+- FE: a Playbooks page (team picker, list, filter by service), a playbook viewer (rendered Markdown with highlighted command blocks; use `react-markdown` + `remark-gfm`), and an editor (textarea with preview, `.md` upload, service tags).
+
+### WP-B1 alerts + notifications + incidents + timeline (BE + FE)
+- Alerts: anyone authenticated creates one (title, description, serviceId, severity 1–3). The team comes from `ServiceDirectory`, and the reporter and timestamps are recorded. States are `CREATED → ACKNOWLEDGED → RESOLVED → CLOSED`, and illegal transitions return 409 `ILLEGAL_ALERT_TRANSITION`. Severity changes need a reason and write an audit record. Lists support filters (team, status, severity, mine).
+- Routing and escalation: on create, notify `OnCallDirectory.currentResponder`. If nobody acknowledges within the team's `ackTimeout`, notify the same responder again; if still unacknowledged after another timeout, notify the team owner. If there is no responder, notify every member including the owner, and set `routingState = NEEDS_ATTENTION`. Pending steps are stored in a DB-backed escalation queue processed by a `@Scheduled` poller with `SKIP LOCKED`, so they survive restarts. Acknowledging cancels pending steps.
+- Notifications: an in-app inbox per user (`GET /api/v1/notifications?unreadOnly`, `POST …/{id}/read`, `POST …/read-all`, unread count). The FE polls every 10 s.
+- Incidents: a member creates one from one or more alerts of the same team, or links and unlinks alerts. States are `OPEN → INVESTIGATING → RESOLVED → CLOSED` (and `RESOLVED → INVESTIGATING` to reopen). Closing an incident closes its linked alerts and records each transition. Incidents carry a team-scoped number (`INC-42`), a commander, and responder notes (`POST …/notes`) that go on the timeline. Implement `IncidentReader` and `IncidentTimeline`, and publish the events above.
+- FE: the Alerts page (filters, a "Report alert" dialog using `<ServicePicker>`, ack/resolve actions), alert detail (routing and notification history, severity change, "Create incident"/"Link to incident"), the `NotificationBell` (unread badge, dropdown, mark read), the Incidents list, and incident detail (status controls, linked alerts, timeline with a note composer). Incident detail renders `<CopilotPanel incidentId teamId />` from `@/features/copilot` and `<IncidentPostmortemPanel incidentId teamId />` from `@/features/postmortem` as tabs or a side panel.
+
+### WP-B2 packaging + E2E harness
+- A multi-stage `Dockerfile` for the API (Gradle build → JRE 21), a `frontend/Dockerfile` (build → nginx serving the SPA and proxying `/api` to the API), and `compose.yaml` services `api` and `web` next to `postgres`, with health checks (`/actuator/health/readiness`).
+- A Playwright project in `frontend/e2e/`, with `npm run e2e` against a running stack (`docker compose up`) and a smoke test (sign in as admin, see the shell). Add a separate CI job that builds the images and runs the E2E smoke test.
+- A seed script or admin-only endpoint `POST /api/v1/dev/seed`, enabled only with the `dev` profile, that creates a demo team, users, services, a rotation and two sample playbooks.
+- Update `docs/LOCAL_DEVELOPMENT.md` and add a root `README.md`.
+
+### WP-C1 copilot (BE + FE)
+- `POST /api/v1/incidents/{id}/copilot/suggestions` (members) builds a query from the incident and its linked alerts, calls `KnowledgeRetriever.search` (playbooks and postmortems), and asks the `ChatModel` (with structured output) to choose up to 5 next steps. Each step has `playbookId`, `sectionId`, `commandId?`, `placeholderValues`, `rationale`, `confidence` (LOW/MEDIUM/HIGH), `expectedOutcome`, and `unknowns` (placeholders it could not fill).
+- **Server-side guard:** each `commandId` must exist in `PlaybookCatalog`. The rendered command is the template with only the placeholders substituted. Values must match `^[A-Za-z0-9._:/@=,+-]{1,200}$`, and a value that fails the check stays as a visible placeholder. Steps that cite unknown sources are dropped. Model text is never used as a command.
+- With no LLM (`LlmUnavailable`), fall back to the top retrieved sections and their commands with unfilled placeholders, at `confidence=LOW`, and say so in the response.
+- Suggestions are persisted (a suggestion set and its steps). Members record the outcome of each step: `RAN`, `FAILED` (optional output, at most 20 KB, stored but never logged), or `SKIPPED`, plus a note. Each outcome appends a timeline entry (`COPILOT_STEP_RAN`/`…_FAILED`/`…_SKIPPED`) with the command and playbook reference. Suggestions can be regenerated, and prior outcomes are passed back to the model as context.
+- FE: implement `CopilotPanel`. It shows a "Suggest next steps" button and step cards with the rendered command, a Copy button, unfilled placeholders highlighted, rationale, confidence, a source link to the playbook section, and Ran/Failed/Skip actions with a dialog for pasting output. Show history.
+
+### WP-C2 postmortem (BE + FE)
+- Each incident has one postmortem draft, created on the first `IncidentTimelineChanged`. Its sections are summary, customerImpact, detection, timeline, response, rootCause, resolution and followUps (a list of items with an optional owner). Each section stores its content, `source` (`AI` or `HUMAN`) and `updatedAt`.
+- Auto-update: on `IncidentTimelineChanged` or `IncidentStatusChanged`, regenerate the draft asynchronously, debounced (one run in flight per incident). Use the `ChatModel` with structured output over the incident, alerts, timeline and copilot outcomes. Only sections whose `source` is still `AI` are overwritten. The timeline section is always also rebuilt deterministically from timeline entries, so a useful draft exists without an LLM.
+- Editing: members update sections (which sets `source=HUMAN`) with optimistic concurrency (a `version` field; a stale write returns 409).
+- Approval follows the two-person rule in ARCHITECTURE_AND_STANDARDS: `POST …/approvals` with `{ version }`. An approval is bound to the draft version, and any edit clears collected approvals. Once fully approved, the status is `APPROVED`, the draft is locked, a `POSTMORTEM_APPROVED` timeline entry is written, and the postmortem is indexed through `KnowledgeIndexer` (`SourceType.POSTMORTEM`). The draft can be exported as Markdown (`GET …/postmortem.md`).
+- FE: implement `IncidentPostmortemPanel` (live draft with per-section editing, AI/human badges, the approval panel showing who approved and who is still needed, and a conflict banner on 409) and the Postmortems page (list across the user's teams with status filters).
