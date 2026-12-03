@@ -1,66 +1,80 @@
 package com.amina.helloAlert.teams.application
 
+import com.amina.helloAlert.identity.application.Actor
+import com.amina.helloAlert.identity.application.PasswordHasher
+import com.amina.helloAlert.identity.application.TeamAuthorization
+import com.amina.helloAlert.shared.api.Conflict
+import com.amina.helloAlert.shared.api.ValidationFailed
 import com.amina.helloAlert.teams.domain.OwnerAccount
 import com.amina.helloAlert.teams.domain.Team
 import com.amina.helloAlert.teams.domain.TeamWithOwner
 import java.time.Clock
-import java.time.Instant
 import java.util.Locale
 import java.util.UUID
 
 data class CreateTeamWithOwnerCommand(
     val name: String,
     val description: String?,
-    val ownerEmail: String,
-    val ownerFullName: String,
-    val ownerPassword: String,
+    val owner: OwnerChoice,
 )
 
-fun interface PasswordHasher {
-    fun hash(rawPassword: String): String
+/** How the owner of a new team is chosen: a new account created inline, or an existing active user. */
+sealed interface OwnerChoice
+
+data class NewOwner(
+    val email: String,
+    val fullName: String,
+    val password: String,
+) : OwnerChoice {
+    override fun toString() = "NewOwner(email=$email, fullName=$fullName)"
 }
 
+data class ExistingOwner(
+    val userId: UUID,
+) : OwnerChoice
+
 interface TeamOwnerStore {
+    /** Creates the team, its owner account and the OWNER membership in one transaction. */
     fun createAtomically(
         team: Team,
         owner: OwnerAccount,
         passwordHash: String,
     ): TeamWithOwner
+
+    /** Creates the team with the active user [Team.ownerId] as OWNER. Throws [OwnerNotFound] otherwise. */
+    fun createWithExistingOwner(team: Team): TeamWithOwner
 }
 
 class CreateTeamWithOwner(
     private val store: TeamOwnerStore,
     private val passwordHasher: PasswordHasher,
-    private val clock: Clock = Clock.systemUTC(),
+    private val authorization: TeamAuthorization,
+    private val clock: Clock,
 ) {
-    fun execute(command: CreateTeamWithOwnerCommand): TeamWithOwner {
+    fun execute(
+        actor: Actor,
+        command: CreateTeamWithOwnerCommand,
+    ): TeamWithOwner {
+        authorization.requireAdmin(actor)
         val teamName = command.name.trim()
-        val email = command.ownerEmail.trim().lowercase(Locale.ROOT)
-        val fullName = command.ownerFullName.trim()
+        if (teamName.isEmpty()) throw InvalidTeamCreation("Team name is required")
+        val now = clock.instant()
+        val description = command.description?.trim()?.takeIf(String::isNotEmpty)
 
-        if (teamName.isEmpty() || !EMAIL_PATTERN.matches(email) || fullName.isEmpty() || command.ownerPassword.isBlank()) {
-            throw InvalidTeamCreation("Team name, valid owner email, owner full name, and owner password are required")
+        return when (val owner = command.owner) {
+            is ExistingOwner ->
+                store.createWithExistingOwner(Team(UUID.randomUUID(), teamName, description, owner.userId, now))
+            is NewOwner -> {
+                val email = owner.email.trim().lowercase(Locale.ROOT)
+                val fullName = owner.fullName.trim()
+                if (!EMAIL_PATTERN.matches(email) || fullName.isEmpty() || owner.password.isBlank()) {
+                    throw InvalidTeamCreation("A valid owner email, owner full name, and owner password are required")
+                }
+                val account = OwnerAccount(id = UUID.randomUUID(), email = email, fullName = fullName, createdAt = now)
+                val team = Team(UUID.randomUUID(), teamName, description, account.id, now)
+                store.createAtomically(team, account, passwordHasher.hash(owner.password))
+            }
         }
-
-        val now: Instant = clock.instant()
-        val ownerId = UUID.randomUUID()
-        val owner =
-            OwnerAccount(
-                id = ownerId,
-                email = email,
-                fullName = fullName,
-                createdAt = now,
-            )
-        val team =
-            Team(
-                id = UUID.randomUUID(),
-                name = teamName,
-                description = command.description?.trim()?.takeIf(String::isNotEmpty),
-                ownerId = ownerId,
-                createdAt = now,
-            )
-
-        return store.createAtomically(team, owner, passwordHasher.hash(command.ownerPassword))
     }
 
     private companion object {
@@ -68,14 +82,12 @@ class CreateTeamWithOwner(
     }
 }
 
-open class TeamCreationException(
-    message: String,
-) : RuntimeException(message)
-
 class InvalidTeamCreation(
     message: String,
-) : TeamCreationException(message)
+) : ValidationFailed("INVALID_TEAM_OR_OWNER", message)
 
-class TeamAlreadyExists : TeamCreationException("A team with this name already exists")
+class OwnerNotFound : ValidationFailed("OWNER_NOT_FOUND", "The selected owner is not an active user")
 
-class OwnerAlreadyExists : TeamCreationException("An account with this email already exists")
+class TeamAlreadyExists : Conflict("TEAM_ALREADY_EXISTS", "A team with this name already exists")
+
+class OwnerAlreadyExists : Conflict("OWNER_ALREADY_EXISTS", "An account with this email already exists")

@@ -1,6 +1,6 @@
-package com.amina.helloAlert.teams.infrastructure
+package com.amina.helloAlert.identity.infrastructure
 
-import com.amina.helloAlert.teams.application.PasswordHasher
+import com.amina.helloAlert.identity.application.PasswordHasher
 import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.stereotype.Component
 
