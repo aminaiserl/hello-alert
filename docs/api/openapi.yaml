@@ -28,6 +28,191 @@ paths:
   #
   #
   # >>> paths: servicecatalog — add servicecatalog paths directly below this line
+  /api/v1/services:
+    get:
+      operationId: listServices
+      summary: List active services with their owning team
+      description: Available to every authenticated user (reporters pick a service for an alert). Ordered by name.
+      tags: [servicecatalog]
+      security:
+        - basicAuth: []
+      parameters:
+        - name: teamId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: query
+          in: query
+          required: false
+          description: Case-insensitive text matched against the service name and the team name.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Active services
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ServiceResponse'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+  /api/v1/services/{serviceId}:
+    parameters:
+      - name: serviceId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getService
+      summary: Get an active service
+      tags: [servicecatalog]
+      security:
+        - basicAuth: []
+      responses:
+        '200':
+          description: The service
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServiceResponse'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      operationId: updateService
+      summary: Edit a service
+      description: Team owner or administrator. Omitted fields are kept; an empty runbookUrl removes the link.
+      tags: [servicecatalog]
+      security:
+        - basicAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateServiceRequest'
+      responses:
+        '200':
+          description: Updated service
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServiceResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/v1/services/{serviceId}/archive:
+    parameters:
+      - name: serviceId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: archiveService
+      summary: Archive a service
+      description: Team owner or administrator. Archived services are hidden and their name can be reused.
+      tags: [servicecatalog]
+      security:
+        - basicAuth: []
+      responses:
+        '204':
+          description: Archived
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/services/{serviceId}/reassign:
+    parameters:
+      - name: serviceId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: reassignService
+      summary: Reassign a service to another team
+      description: >-
+        Administrator only. Existing alerts and incidents keep the team they were routed to;
+        future alerts for this service route to the new team.
+      tags: [servicecatalog]
+      security:
+        - basicAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReassignServiceRequest'
+      responses:
+        '200':
+          description: Reassigned service
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServiceResponse'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/teams/{teamId}/services:
+    parameters:
+      - name: teamId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: createService
+      summary: Create a service owned by the team
+      description: Team owner or administrator. Error codes INVALID_SERVICE (400), SERVICE_NAME_TAKEN (409).
+      tags: [servicecatalog]
+      security:
+        - basicAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateServiceRequest'
+      responses:
+        '201':
+          description: Created service
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServiceResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   #
   #
   #
@@ -228,6 +413,63 @@ components:
     #
     #
     # >>> schemas: servicecatalog — add servicecatalog schemas directly below this line
+    ServiceResponse:
+      type: object
+      required: [id, name, description, teamId, teamName, runbookUrl, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: string
+        teamId:
+          type: string
+          format: uuid
+        teamName:
+          type: string
+        runbookUrl:
+          type: [string, 'null']
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    CreateServiceRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          maxLength: 100
+          description: Unique (case-insensitive) among active services.
+        description:
+          type: [string, 'null']
+          maxLength: 2000
+        runbookUrl:
+          type: [string, 'null']
+          description: Absolute http(s) URL; blank means none.
+    UpdateServiceRequest:
+      type: object
+      properties:
+        name:
+          type: [string, 'null']
+          maxLength: 100
+        description:
+          type: [string, 'null']
+          maxLength: 2000
+        runbookUrl:
+          type: [string, 'null']
+          description: Absolute http(s) URL; an empty string removes the link; omit to keep it.
+    ReassignServiceRequest:
+      type: object
+      required: [teamId]
+      properties:
+        teamId:
+          type: string
+          format: uuid
     #
     #
     #

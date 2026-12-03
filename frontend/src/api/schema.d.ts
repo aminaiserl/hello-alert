@@ -21,6 +21,115 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/services': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * List active services with their owning team
+     * @description Available to every authenticated user (reporters pick a service for an alert). Ordered by name.
+     */
+    get: operations['listServices']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/services/{serviceId}': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        serviceId: string
+      }
+      cookie?: never
+    }
+    /** Get an active service */
+    get: operations['getService']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    /**
+     * Edit a service
+     * @description Team owner or administrator. Omitted fields are kept; an empty runbookUrl removes the link.
+     */
+    patch: operations['updateService']
+    trace?: never
+  }
+  '/api/v1/services/{serviceId}/archive': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        serviceId: string
+      }
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Archive a service
+     * @description Team owner or administrator. Archived services are hidden and their name can be reused.
+     */
+    post: operations['archiveService']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/services/{serviceId}/reassign': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        serviceId: string
+      }
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Reassign a service to another team
+     * @description Administrator only. Existing alerts and incidents keep the team they were routed to; future alerts for this service route to the new team.
+     */
+    post: operations['reassignService']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/teams/{teamId}/services': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        teamId: string
+      }
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Create a service owned by the team
+     * @description Team owner or administrator. Error codes INVALID_SERVICE (400), SERVICE_NAME_TAKEN (409).
+     */
+    post: operations['createService']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/teams': {
     parameters: {
       query?: never
@@ -94,6 +203,37 @@ export interface components {
       code: string
       message: string
       correlationId: string
+    }
+    ServiceResponse: {
+      /** Format: uuid */
+      id: string
+      name: string
+      description: string
+      /** Format: uuid */
+      teamId: string
+      teamName: string
+      runbookUrl: string | null
+      /** Format: date-time */
+      createdAt: string
+      /** Format: date-time */
+      updatedAt: string
+    }
+    CreateServiceRequest: {
+      /** @description Unique (case-insensitive) among active services. */
+      name: string
+      description?: string | null
+      /** @description Absolute http(s) URL; blank means none. */
+      runbookUrl?: string | null
+    }
+    UpdateServiceRequest: {
+      name?: string | null
+      description?: string | null
+      /** @description Absolute http(s) URL; an empty string removes the link; omit to keep it. */
+      runbookUrl?: string | null
+    }
+    ReassignServiceRequest: {
+      /** Format: uuid */
+      teamId: string
     }
   }
   responses: {
@@ -169,6 +309,169 @@ export interface operations {
         }
       }
       401: components['responses']['Unauthenticated']
+    }
+  }
+  listServices: {
+    parameters: {
+      query?: {
+        teamId?: string
+        /** @description Case-insensitive text matched against the service name and the team name. */
+        query?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Active services */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ServiceResponse'][]
+        }
+      }
+      401: components['responses']['Unauthenticated']
+    }
+  }
+  getService: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        serviceId: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The service */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ServiceResponse']
+        }
+      }
+      401: components['responses']['Unauthenticated']
+      404: components['responses']['NotFound']
+    }
+  }
+  updateService: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        serviceId: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpdateServiceRequest']
+      }
+    }
+    responses: {
+      /** @description Updated service */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ServiceResponse']
+        }
+      }
+      400: components['responses']['BadRequest']
+      401: components['responses']['Unauthenticated']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      409: components['responses']['Conflict']
+    }
+  }
+  archiveService: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        serviceId: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Archived */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      401: components['responses']['Unauthenticated']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+    }
+  }
+  reassignService: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        serviceId: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ReassignServiceRequest']
+      }
+    }
+    responses: {
+      /** @description Reassigned service */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ServiceResponse']
+        }
+      }
+      401: components['responses']['Unauthenticated']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+    }
+  }
+  createService: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        teamId: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CreateServiceRequest']
+      }
+    }
+    responses: {
+      /** @description Created service */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ServiceResponse']
+        }
+      }
+      400: components['responses']['BadRequest']
+      401: components['responses']['Unauthenticated']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      409: components['responses']['Conflict']
     }
   }
   createTeam: {
