@@ -441,6 +441,257 @@ paths:
   #
   #
   # >>> paths: oncall — add oncall paths directly below this line
+  /api/v1/teams/{teamId}/oncall/settings:
+    parameters:
+      - $ref: '#/components/parameters/TeamId'
+    get:
+      operationId: getOnCallSettings
+      summary: Read the team's on-call settings
+      description: Team members and the administrator. A team that never configured on-call gets the defaults (configured=false).
+      tags: [oncall]
+      security:
+        - basicAuth: []
+      responses:
+        '200':
+          description: Settings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OnCallSettingsResponse'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      operationId: updateOnCallSettings
+      summary: Replace the team's on-call settings
+      description: Team owner or administrator. Error code INVALID_ONCALL_SETTINGS (400).
+      tags: [oncall]
+      security:
+        - basicAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateOnCallSettingsRequest'
+      responses:
+        '200':
+          description: Saved settings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OnCallSettingsResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/teams/{teamId}/oncall/rotation:
+    parameters:
+      - $ref: '#/components/parameters/TeamId'
+    get:
+      operationId: getOnCallRotation
+      summary: Read the team's rotation order
+      description: Team members and the administrator. Users who left the team stay listed with active=false and are skipped.
+      tags: [oncall]
+      security:
+        - basicAuth: []
+      responses:
+        '200':
+          description: Rotation (startDate null and no members if never configured)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OnCallRotationResponse'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      operationId: updateOnCallRotation
+      summary: Replace the team's rotation order
+      description: >-
+        Team owner or administrator. The new order applies immediately, from the current shift on (the calendar
+        is a forecast). Shift k (weeks since the first handoff on or after startDate) goes to the k-th active
+        member, cycling. Error code INVALID_ROTATION (400) for non-members or duplicates.
+      tags: [oncall]
+      security:
+        - basicAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateOnCallRotationRequest'
+      responses:
+        '200':
+          description: Saved rotation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OnCallRotationResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/teams/{teamId}/oncall/overrides:
+    parameters:
+      - $ref: '#/components/parameters/TeamId'
+    get:
+      operationId: listOnCallOverrides
+      summary: List overrides that have not ended yet, ordered by start
+      tags: [oncall]
+      security:
+        - basicAuth: []
+      responses:
+        '200':
+          description: Current and upcoming overrides
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/OnCallOverrideResponse'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      operationId: createOnCallOverride
+      summary: Create an override
+      description: >-
+        Team owner or administrator. Overrides win over the rotation; where overrides overlap, the latest created
+        wins. Error code INVALID_OVERRIDE (400): the user must be a team member, the end after the start and in the
+        future, and the length at most 90 days.
+      tags: [oncall]
+      security:
+        - basicAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateOnCallOverrideRequest'
+      responses:
+        '201':
+          description: Created override
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OnCallOverrideResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/teams/{teamId}/oncall/overrides/{overrideId}:
+    parameters:
+      - $ref: '#/components/parameters/TeamId'
+      - name: overrideId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    delete:
+      operationId: deleteOnCallOverride
+      summary: Delete an override
+      description: Team owner or administrator. Error code ONCALL_OVERRIDE_NOT_FOUND (404).
+      tags: [oncall]
+      security:
+        - basicAuth: []
+      responses:
+        '204':
+          description: Deleted
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/teams/{teamId}/oncall/shifts:
+    parameters:
+      - $ref: '#/components/parameters/TeamId'
+    get:
+      operationId: listOnCallShifts
+      summary: Computed shifts overlapping a range
+      description: >-
+        Team members and the administrator. Shifts are returned with their true boundaries (not clipped to the
+        range), ordered by start. Gaps mean nobody is on call. The range defaults to the next 8 weeks and covers at
+        most 90 days (error code INVALID_SHIFT_RANGE, 400).
+      tags: [oncall]
+      security:
+        - basicAuth: []
+      parameters:
+        - name: from
+          in: query
+          required: false
+          description: Start of the range (inclusive); defaults to now.
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          required: false
+          description: End of the range (exclusive); defaults to from + 56 days.
+          schema:
+            type: string
+            format: date-time
+      responses:
+        '200':
+          description: Shifts
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OnCallShiftList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/teams/{teamId}/oncall/current:
+    parameters:
+      - $ref: '#/components/parameters/TeamId'
+    get:
+      operationId: getCurrentOnCall
+      summary: Who is on call now
+      description: Team members and the administrator. shift is null when nobody is on call.
+      tags: [oncall]
+      security:
+        - basicAuth: []
+      responses:
+        '200':
+          description: The current shift
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CurrentOnCallResponse'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   #
   #
   #
@@ -852,6 +1103,172 @@ components:
     #
     #
     # >>> schemas: oncall — add oncall schemas directly below this line
+    OnCallDayOfWeek:
+      type: string
+      enum: [MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY, SATURDAY, SUNDAY]
+    OnCallSettingsResponse:
+      type: object
+      required: [timezone, handoffDay, handoffTime, ackTimeoutMinutes, configured]
+      properties:
+        timezone:
+          type: string
+          description: IANA timezone, e.g. Europe/Berlin. Default UTC.
+        handoffDay:
+          $ref: '#/components/schemas/OnCallDayOfWeek'
+        handoffTime:
+          type: string
+          description: Local handoff time HH:mm in the team timezone. Default 09:00 (Monday).
+          example: '09:00'
+        ackTimeoutMinutes:
+          type: integer
+          minimum: 1
+          maximum: 60
+        configured:
+          type: boolean
+          description: False while the team still uses the defaults.
+    UpdateOnCallSettingsRequest:
+      type: object
+      required: [timezone, handoffDay, handoffTime, ackTimeoutMinutes]
+      properties:
+        timezone:
+          type: string
+          description: IANA region id (fixed offsets are rejected).
+        handoffDay:
+          $ref: '#/components/schemas/OnCallDayOfWeek'
+        handoffTime:
+          type: string
+          description: >-
+            HH:mm. On a daylight-saving spring-forward day a missing time moves forward by the gap (02:30 becomes 03:30);
+            on a fall-back day the first occurrence is used.
+        ackTimeoutMinutes:
+          type: integer
+          minimum: 1
+          maximum: 60
+    OnCallRotationMember:
+      type: object
+      required: [userId, fullName, active]
+      properties:
+        userId:
+          type: string
+          format: uuid
+        fullName:
+          type: [string, 'null']
+          description: Null if the user account was deactivated.
+        active:
+          type: boolean
+          description: False if the user is no longer a team member (skipped by the rotation).
+    OnCallRotationResponse:
+      type: object
+      required: [startDate, members]
+      properties:
+        startDate:
+          type: [string, 'null']
+          format: date
+        members:
+          type: array
+          items:
+            $ref: '#/components/schemas/OnCallRotationMember'
+    UpdateOnCallRotationRequest:
+      type: object
+      required: [userIds, startDate]
+      properties:
+        userIds:
+          type: array
+          maxItems: 100
+          description: Team members in rotation order; empty clears the rotation.
+          items:
+            type: string
+            format: uuid
+        startDate:
+          type: string
+          format: date
+          description: The first shift starts at the first handoff on or after this date.
+    CreateOnCallOverrideRequest:
+      type: object
+      required: [userId, startsAt, endsAt]
+      properties:
+        userId:
+          type: string
+          format: uuid
+        startsAt:
+          type: string
+          format: date-time
+        endsAt:
+          type: string
+          format: date-time
+    OnCallOverrideResponse:
+      type: object
+      required: [id, userId, fullName, startsAt, endsAt, createdBy, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+        fullName:
+          type: [string, 'null']
+        startsAt:
+          type: string
+          format: date-time
+        endsAt:
+          type: string
+          format: date-time
+        createdBy:
+          type: string
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+    OnCallShift:
+      type: object
+      required: [userId, fullName, startsAt, endsAt, source, overrideId]
+      properties:
+        userId:
+          type: string
+          format: uuid
+        fullName:
+          type: string
+        startsAt:
+          type: string
+          format: date-time
+        endsAt:
+          type: string
+          format: date-time
+        source:
+          type: string
+          enum: [ROTATION, OVERRIDE]
+        overrideId:
+          type: [string, 'null']
+          format: uuid
+    OnCallShiftList:
+      type: object
+      required: [from, to, timezone, shifts]
+      properties:
+        from:
+          type: string
+          format: date-time
+        to:
+          type: string
+          format: date-time
+        timezone:
+          type: string
+          description: The team timezone (for display).
+        shifts:
+          type: array
+          items:
+            $ref: '#/components/schemas/OnCallShift'
+    CurrentOnCallResponse:
+      type: object
+      required: [at, shift]
+      properties:
+        at:
+          type: string
+          format: date-time
+        shift:
+          oneOf:
+            - $ref: '#/components/schemas/OnCallShift'
+            - type: 'null'
     #
     #
     #

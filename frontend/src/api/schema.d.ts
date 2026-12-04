@@ -271,6 +271,148 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/teams/{teamId}/oncall/settings': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        teamId: components['parameters']['TeamId']
+      }
+      cookie?: never
+    }
+    /**
+     * Read the team's on-call settings
+     * @description Team members and the administrator. A team that never configured on-call gets the defaults (configured=false).
+     */
+    get: operations['getOnCallSettings']
+    /**
+     * Replace the team's on-call settings
+     * @description Team owner or administrator. Error code INVALID_ONCALL_SETTINGS (400).
+     */
+    put: operations['updateOnCallSettings']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/teams/{teamId}/oncall/rotation': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        teamId: components['parameters']['TeamId']
+      }
+      cookie?: never
+    }
+    /**
+     * Read the team's rotation order
+     * @description Team members and the administrator. Users who left the team stay listed with active=false and are skipped.
+     */
+    get: operations['getOnCallRotation']
+    /**
+     * Replace the team's rotation order
+     * @description Team owner or administrator. The new order applies immediately, from the current shift on (the calendar is a forecast). Shift k (weeks since the first handoff on or after startDate) goes to the k-th active member, cycling. Error code INVALID_ROTATION (400) for non-members or duplicates.
+     */
+    put: operations['updateOnCallRotation']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/teams/{teamId}/oncall/overrides': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        teamId: components['parameters']['TeamId']
+      }
+      cookie?: never
+    }
+    /** List overrides that have not ended yet, ordered by start */
+    get: operations['listOnCallOverrides']
+    put?: never
+    /**
+     * Create an override
+     * @description Team owner or administrator. Overrides win over the rotation; where overrides overlap, the latest created wins. Error code INVALID_OVERRIDE (400): the user must be a team member, the end after the start and in the future, and the length at most 90 days.
+     */
+    post: operations['createOnCallOverride']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/teams/{teamId}/oncall/overrides/{overrideId}': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        teamId: components['parameters']['TeamId']
+        overrideId: string
+      }
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    /**
+     * Delete an override
+     * @description Team owner or administrator. Error code ONCALL_OVERRIDE_NOT_FOUND (404).
+     */
+    delete: operations['deleteOnCallOverride']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/teams/{teamId}/oncall/shifts': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        teamId: components['parameters']['TeamId']
+      }
+      cookie?: never
+    }
+    /**
+     * Computed shifts overlapping a range
+     * @description Team members and the administrator. Shifts are returned with their true boundaries (not clipped to the range), ordered by start. Gaps mean nobody is on call. The range defaults to the next 8 weeks and covers at most 90 days (error code INVALID_SHIFT_RANGE, 400).
+     */
+    get: operations['listOnCallShifts']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/teams/{teamId}/oncall/current': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        teamId: components['parameters']['TeamId']
+      }
+      cookie?: never
+    }
+    /**
+     * Who is on call now
+     * @description Team members and the administrator. shift is null when nobody is on call.
+     */
+    get: operations['getCurrentOnCall']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/teams': {
     parameters: {
       query?: never
@@ -442,6 +584,101 @@ export interface components {
     ReassignServiceRequest: {
       /** Format: uuid */
       teamId: string
+    }
+    /** @enum {string} */
+    OnCallDayOfWeek: 'MONDAY' | 'TUESDAY' | 'WEDNESDAY' | 'THURSDAY' | 'FRIDAY' | 'SATURDAY' | 'SUNDAY'
+    OnCallSettingsResponse: {
+      /** @description IANA timezone, e.g. Europe/Berlin. Default UTC. */
+      timezone: string
+      handoffDay: components['schemas']['OnCallDayOfWeek']
+      /**
+       * @description Local handoff time HH:mm in the team timezone. Default 09:00 (Monday).
+       * @example 09:00
+       */
+      handoffTime: string
+      ackTimeoutMinutes: number
+      /** @description False while the team still uses the defaults. */
+      configured: boolean
+    }
+    UpdateOnCallSettingsRequest: {
+      /** @description IANA region id (fixed offsets are rejected). */
+      timezone: string
+      handoffDay: components['schemas']['OnCallDayOfWeek']
+      /** @description HH:mm. On a daylight-saving spring-forward day a missing time moves forward by the gap (02:30 becomes 03:30); on a fall-back day the first occurrence is used. */
+      handoffTime: string
+      ackTimeoutMinutes: number
+    }
+    OnCallRotationMember: {
+      /** Format: uuid */
+      userId: string
+      /** @description Null if the user account was deactivated. */
+      fullName: string | null
+      /** @description False if the user is no longer a team member (skipped by the rotation). */
+      active: boolean
+    }
+    OnCallRotationResponse: {
+      /** Format: date */
+      startDate: string | null
+      members: components['schemas']['OnCallRotationMember'][]
+    }
+    UpdateOnCallRotationRequest: {
+      /** @description Team members in rotation order; empty clears the rotation. */
+      userIds: string[]
+      /**
+       * Format: date
+       * @description The first shift starts at the first handoff on or after this date.
+       */
+      startDate: string
+    }
+    CreateOnCallOverrideRequest: {
+      /** Format: uuid */
+      userId: string
+      /** Format: date-time */
+      startsAt: string
+      /** Format: date-time */
+      endsAt: string
+    }
+    OnCallOverrideResponse: {
+      /** Format: uuid */
+      id: string
+      /** Format: uuid */
+      userId: string
+      fullName: string | null
+      /** Format: date-time */
+      startsAt: string
+      /** Format: date-time */
+      endsAt: string
+      /** Format: uuid */
+      createdBy: string
+      /** Format: date-time */
+      createdAt: string
+    }
+    OnCallShift: {
+      /** Format: uuid */
+      userId: string
+      fullName: string
+      /** Format: date-time */
+      startsAt: string
+      /** Format: date-time */
+      endsAt: string
+      /** @enum {string} */
+      source: 'ROTATION' | 'OVERRIDE'
+      /** Format: uuid */
+      overrideId: string | null
+    }
+    OnCallShiftList: {
+      /** Format: date-time */
+      from: string
+      /** Format: date-time */
+      to: string
+      /** @description The team timezone (for display). */
+      timezone: string
+      shifts: components['schemas']['OnCallShift'][]
+    }
+    CurrentOnCallResponse: {
+      /** Format: date-time */
+      at: string
+      shift: components['schemas']['OnCallShift'] | null
     }
   }
   responses: {
@@ -899,6 +1136,251 @@ export interface operations {
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
       409: components['responses']['Conflict']
+    }
+  }
+  getOnCallSettings: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        teamId: components['parameters']['TeamId']
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Settings */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OnCallSettingsResponse']
+        }
+      }
+      401: components['responses']['Unauthenticated']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+    }
+  }
+  updateOnCallSettings: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        teamId: components['parameters']['TeamId']
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpdateOnCallSettingsRequest']
+      }
+    }
+    responses: {
+      /** @description Saved settings */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OnCallSettingsResponse']
+        }
+      }
+      400: components['responses']['BadRequest']
+      401: components['responses']['Unauthenticated']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+    }
+  }
+  getOnCallRotation: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        teamId: components['parameters']['TeamId']
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Rotation (startDate null and no members if never configured) */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OnCallRotationResponse']
+        }
+      }
+      401: components['responses']['Unauthenticated']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+    }
+  }
+  updateOnCallRotation: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        teamId: components['parameters']['TeamId']
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpdateOnCallRotationRequest']
+      }
+    }
+    responses: {
+      /** @description Saved rotation */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OnCallRotationResponse']
+        }
+      }
+      400: components['responses']['BadRequest']
+      401: components['responses']['Unauthenticated']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+    }
+  }
+  listOnCallOverrides: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        teamId: components['parameters']['TeamId']
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Current and upcoming overrides */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OnCallOverrideResponse'][]
+        }
+      }
+      401: components['responses']['Unauthenticated']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+    }
+  }
+  createOnCallOverride: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        teamId: components['parameters']['TeamId']
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CreateOnCallOverrideRequest']
+      }
+    }
+    responses: {
+      /** @description Created override */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OnCallOverrideResponse']
+        }
+      }
+      400: components['responses']['BadRequest']
+      401: components['responses']['Unauthenticated']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+    }
+  }
+  deleteOnCallOverride: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        teamId: components['parameters']['TeamId']
+        overrideId: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Deleted */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      401: components['responses']['Unauthenticated']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+    }
+  }
+  listOnCallShifts: {
+    parameters: {
+      query?: {
+        /** @description Start of the range (inclusive); defaults to now. */
+        from?: string
+        /** @description End of the range (exclusive); defaults to from + 56 days. */
+        to?: string
+      }
+      header?: never
+      path: {
+        teamId: components['parameters']['TeamId']
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Shifts */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['OnCallShiftList']
+        }
+      }
+      400: components['responses']['BadRequest']
+      401: components['responses']['Unauthenticated']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+    }
+  }
+  getCurrentOnCall: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        teamId: components['parameters']['TeamId']
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The current shift */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['CurrentOnCallResponse']
+        }
+      }
+      401: components['responses']['Unauthenticated']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
     }
   }
   listTeams: {
