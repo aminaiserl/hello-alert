@@ -1,5 +1,8 @@
 # Development database only:  docker compose up -d postgres
-# Full stack (UI on :8081):     docker compose up -d --build --wait
+# Full stack (UI and API on :8081):  docker compose up -d --build --wait
+# A fixed project name keeps one database volume for every checkout and worktree.
+name: helloalert
+
 services:
   postgres:
     image: pgvector/pgvector:pg17
@@ -31,8 +34,10 @@ services:
       HELLOALERT_LLM_PROVIDER: ${HELLOALERT_LLM_PROVIDER:-none}
       HELLOALERT_LLM_EXTERNAL_DATA_SHARING_ACKNOWLEDGED: ${HELLOALERT_LLM_EXTERNAL_DATA_SHARING_ACKNOWLEDGED:-false}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
-    ports:
-      - "${API_PORT:-8080}:8080"
+    # Not published: the browser reaches the API through the web service (/api), and port 8080
+    # stays free for `./gradlew bootRun`.
+    expose:
+      - "8080"
     depends_on:
       postgres:
         condition: service_healthy
