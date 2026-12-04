@@ -696,6 +696,195 @@ paths:
   #
   #
   # >>> paths: knowledge — add knowledge paths directly below this line
+  /api/v1/teams/{teamId}/playbooks:
+    parameters:
+      - name: teamId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: listPlaybooks
+      summary: List the team's active playbooks
+      description: Team members and the administrator. Ordered by title. The Markdown body is omitted.
+      tags: [knowledge]
+      security:
+        - basicAuth: []
+      parameters:
+        - name: serviceId
+          in: query
+          required: false
+          description: Only playbooks tagged with this service.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Active playbooks
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PlaybookSummary'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      operationId: createPlaybook
+      summary: Create a playbook
+      description: >-
+        Team owner or administrator. The Markdown is parsed into sections and commands and indexed for
+        search. Error code INVALID_PLAYBOOK (400) for a blank or too long title, blank or over 1 MB
+        Markdown, or service tags that are not active services of the team.
+      tags: [knowledge]
+      security:
+        - basicAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlaybookRequest'
+      responses:
+        '201':
+          description: Created playbook
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Playbook'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/playbooks/{playbookId}:
+    parameters:
+      - name: playbookId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getPlaybook
+      summary: Get an active playbook with its parsed sections and commands
+      description: Members of the owning team and the administrator. PLAYBOOK_NOT_FOUND (404) when archived or unknown.
+      tags: [knowledge]
+      security:
+        - basicAuth: []
+      responses:
+        '200':
+          description: The playbook
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Playbook'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      operationId: updatePlaybook
+      summary: Overwrite a playbook
+      description: Team owner or administrator. Replaces title, Markdown and service tags (no version history) and re-indexes it.
+      tags: [knowledge]
+      security:
+        - basicAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlaybookRequest'
+      responses:
+        '200':
+          description: Updated playbook
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Playbook'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/playbooks/{playbookId}/archive:
+    parameters:
+      - name: playbookId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: archivePlaybook
+      summary: Archive a playbook
+      description: Team owner or administrator. Archived playbooks are hidden and removed from search.
+      tags: [knowledge]
+      security:
+        - basicAuth: []
+      responses:
+        '204':
+          description: Archived
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/teams/{teamId}/knowledge/search:
+    parameters:
+      - name: teamId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: searchKnowledge
+      summary: Hybrid search over the team's playbook sections and approved postmortems
+      description: >-
+        Team members and the administrator. Vector and full-text rankings are fused by reciprocal rank;
+        hits tagged with serviceId are boosted. Error code INVALID_KNOWLEDGE_QUERY (400).
+      tags: [knowledge]
+      security:
+        - basicAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KnowledgeSearchRequest'
+      responses:
+        '200':
+          description: Hits, best first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/KnowledgeHit'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   #
   #
   #
@@ -1273,6 +1462,151 @@ components:
     #
     #
     # >>> schemas: knowledge — add knowledge schemas directly below this line
+    PlaybookRequest:
+      type: object
+      required: [title, markdown]
+      properties:
+        title:
+          type: string
+          maxLength: 200
+        markdown:
+          type: string
+          description: At most 1 MB (UTF-8).
+        serviceIds:
+          type: array
+          maxItems: 50
+          description: Active services of the playbook's team.
+          items:
+            type: string
+            format: uuid
+    PlaybookSummary:
+      type: object
+      required: [id, teamId, title, serviceIds, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        teamId:
+          type: string
+          format: uuid
+        title:
+          type: string
+        serviceIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    Playbook:
+      type: object
+      required: [id, teamId, title, markdown, serviceIds, sections, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        teamId:
+          type: string
+          format: uuid
+        title:
+          type: string
+        markdown:
+          type: string
+        serviceIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        sections:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlaybookSection'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    PlaybookSection:
+      type: object
+      description: >-
+        A part of the playbook split at ATX headings. Ids are s1, s2, ... in document order; text before the
+        first heading is a preamble with level 0 and an empty heading. Deep link with `#<id>`.
+      required: [id, heading, level, markdown, commands]
+      properties:
+        id:
+          type: string
+        heading:
+          type: string
+        level:
+          type: integer
+          minimum: 0
+          maximum: 6
+        markdown:
+          type: string
+          description: The section's Markdown including its heading line.
+        commands:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlaybookCommand'
+    PlaybookCommand:
+      type: object
+      description: A fenced code block of the section.
+      required: [id, language, template, placeholders]
+      properties:
+        id:
+          type: string
+          description: '<sectionId>.c<n>, e.g. s2.c1'
+        language:
+          type: [string, 'null']
+        template:
+          type: string
+        placeholders:
+          type: array
+          description: 'Names of <name>, {{name}} and ${NAME} placeholders in order of appearance.'
+          items:
+            type: string
+    KnowledgeSearchRequest:
+      type: object
+      required: [query]
+      properties:
+        query:
+          type: string
+          maxLength: 4000
+        limit:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 50
+          description: Defaults to 8.
+        serviceId:
+          type: [string, 'null']
+          format: uuid
+          description: Boost hits from sources tagged with this service.
+    KnowledgeHit:
+      type: object
+      required: [sourceType, sourceId, sourceTitle, sectionId, sectionHeading, excerpt, score]
+      properties:
+        sourceType:
+          type: string
+          enum: [PLAYBOOK, POSTMORTEM]
+        sourceId:
+          type: string
+          format: uuid
+        sourceTitle:
+          type: string
+        sectionId:
+          type: string
+        sectionHeading:
+          type: string
+        excerpt:
+          type: string
+          description: Section Markdown, at most 2000 characters.
+        score:
+          type: number
     #
     #
     #

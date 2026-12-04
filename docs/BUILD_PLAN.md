@@ -1,6 +1,6 @@
 # Build Plan — MVP Work Packages
 
-Status: active, last updated 2026-12-03. **Start with "Progress and how to resume" below.** This splits the MVP into work packages (WPs) that agents can build in parallel. Product rules live in `ARCHITECTURE_AND_STANDARDS.md`; this file adds the **contracts between modules**, the **ownership boundaries**, and the **order**. If a contract here is wrong, change it in this file in the same commit as the code.
+Status: active, last updated 2026-12-04. **Start with "Progress and how to resume" below.** This splits the MVP into work packages (WPs) that agents can build in parallel. Product rules live in `ARCHITECTURE_AND_STANDARDS.md`; this file adds the **contracts between modules**, the **ownership boundaries**, and the **order**. If a contract here is wrong, change it in this file in the same commit as the code.
 
 ## Progress and how to resume
 
@@ -12,28 +12,31 @@ Status: active, last updated 2026-12-03. **Start with "Progress and how to resum
 | WP-A1 identity | Admin users API and page, team list/detail, membership add/remove, ownership transfer, `UserDirectory`. `POST /api/v1/teams` is admin-only again, and the per-controller error handler is gone. | `GET /api/v1/teams` returns every team to the admin and the caller's own teams (with `myRole`) to everyone else. Users-list paging is 0-based (size ≤ 100). Password rule: not blank. |
 | WP-A2 servicecatalog | Services API (list/get for everyone; create/edit/archive for the owner; reassign for the admin), `ServiceDirectory`, Services page, `<ServicePicker value onChange id? disabled? placeholder? />` | `GET /api/v1/services` returns a plain array. `ServiceDirectory.find` ignores archived services, so add a lookup that includes archived ones if alert/incident history needs their names. |
 | WP-A3 oncall | Team settings (IANA timezone, handoff day/time, ack timeout 1–60, default Monday 09:00 UTC / 10 min), ordered weekly rotation with start date, overrides, computed shifts, `OnCallDirectory`, On-call page (team picker, on call now, next 8 weeks, owner editors for rotation, overrides and settings) | Endpoints under `/api/v1/teams/{teamId}/oncall`: `GET/PUT settings`, `GET/PUT rotation`, `GET/POST overrides`, `DELETE overrides/{id}`, `GET shifts?from&to` (defaults to now + 56 days, max 90 days → 400 `INVALID_SHIFT_RANGE`), `GET current` (`{at, shift|null}`). The schedule is the pure `oncall.domain.OnCallSchedule`; shifts are never stored. A handoff time missing on a DST spring-forward day moves forward by the gap, and a repeated one uses its first occurrence. **For B1:** inject `OnCallDirectory` (the Spring bean is `OnCallScheduling`). `currentResponder(teamId, at)` returns null when there is no rotation, everyone left, or the team is unknown, which is when every member gets notified. Its `startsAt`/`endsAt` bound the current stretch, cut by overrides. `settings(teamId).ackTimeout` drives escalation. In unit tests, build `OnCallScheduling(InMemoryOnCallStore(), TeamAuthorization(teamAccess), teamAccess, InMemoryUsers(teamAccess), clock)` and seed it through `updateRotation`/`createOverride` with an admin `Actor`. Contract unchanged. |
+| WP-A4 knowledge | Playbooks API (`GET/POST /api/v1/teams/{teamId}/playbooks`, `GET/PUT /api/v1/playbooks/{id}`, `POST …/{id}/archive`), `POST /api/v1/teams/{teamId}/knowledge/search`, Markdown parser, hybrid index (migration V400), `integrations/openai`, Playbooks list/viewer/editor pages. | Inject `KnowledgeRetriever`, `KnowledgeIndexer` (one bean, `KnowledgeBase`) and `PlaybookCatalog`; none of them checks permissions, so authorize the actor for the team first. Contracts are unchanged. Parser details: a non-blank preamble is section `s1` with `level = 0` and an empty heading (hits show the source title instead); commands come from every non-empty fenced block, numbered per section; `KnowledgeHit.excerpt` is at most `KnowledgeHit.MAX_EXCERPT_LENGTH` (2000) characters. Retrieval fuses vector and full-text ranks with RRF (k = 60) and multiplies the score by 1.5 when the source is tagged with `serviceId`; with no or failing embeddings it falls back to full text, and saving never fails because of embeddings. `KnowledgeIndexer.index` parses the Markdown with the same parser (postmortems get `#sN` sections too). OpenAI: `helloalert.llm.provider=openai`, `helloalert.llm.external-data-sharing-acknowledged=true` (startup fails otherwise), `OPENAI_API_KEY`, optional `helloalert.llm.openai.{chat-model,embedding-model,base-url,timeout,max-retries}`. The chat model uses Chat Completions with strict `json_schema`; callers must still validate the JSON. FE: link a section with `/playbooks/:id#sN`; `MarkdownView` is exported from `@/features/knowledge`. |
 
-Current test counts (after A3): 221 backend tests and 54 frontend tests.
+Current test counts: 294 backend tests and 71 frontend tests.
 
 ### Next, in order (at most 2 agents at a time; see "Working environment")
 
-1. **WP-A3 oncall** and **WP-A4 knowledge**, which are independent and can run as a pair. An earlier attempt worked out designs that agents can reuse:
-   - A3: the rotation is a pure function of the ordered user ids, the start date and the handoff settings. Shift k goes to `eligible[k mod n]`, where `eligible` keeps only active members. Editing the order applies immediately from the current shift on, because the calendar is a forecast and not history. Overrides win, and the latest created wins when they overlap. The range is capped at 90 days. Migration `V300__oncall_schedules.sql`.
-   - A4: a hand-written ATX-heading parser (handling ``` and ~~~ fences and a preamble section). Chunks have a nullable embedding, so saving still works when the embedding call fails. Hybrid retrieval combines vector cosine and `tsquery` by RRF, with a service boost and `SET LOCAL hnsw.iterative_scan`. OpenAI is called through `RestClient` and tested against a `com.sun.net.httpserver` stub. Section anchors `#sN` let the copilot deep-link.
-2. **WP-B2 packaging + E2E.** Uncommitted Docker work from an interrupted run is in worktree `.claude/worktrees/agent-a24dd18b8d9765c22`: the API `Dockerfile` (temurin 21, non-root, wget health check), `.dockerignore`, `frontend/Dockerfile` (nginx-unprivileged on 8080), `frontend/nginx.conf`, and `api`/`web` services in `compose.yaml` (web on host port 8081). Still to do: Playwright, the e2e CI job, docs, and verification. Resume from there or copy those files.
-3. **WP-B1** alerts + notifications + incidents + timeline (after A3, which provides `OnCallDirectory`).
-4. **WP-C1 copilot** and **WP-C2 postmortem** (after B1 and A4).
-5. **Wave D:** the demo seed (`POST /api/v1/dev/seed`, dev profile), the Playwright happy path of the First Vertical Slice, polish.
+1. **WP-B2 packaging + E2E** and **WP-B1** alerts + notifications + incidents + timeline, which are independent and can run as a pair.
+   - B2: unverified Docker work from an interrupted run is committed on the local branch `wip/wp-b2-docker` (commit `71c12a7`): the API `Dockerfile` (temurin 21, non-root, wget health check), `.dockerignore`, `frontend/Dockerfile` (nginx-unprivileged on 8080), `frontend/.dockerignore`, `frontend/nginx.conf`, and `api`/`web` services in `compose.yaml` (web on host port 8081). Merge or copy it, then add Playwright, the e2e CI job and docs, and verify. Delete the branch afterwards. The API image must pass the OpenAI startup guard: with the default provider nothing is needed.
+   - B1: uses `OnCallDirectory` (see the A3 row) and `ServiceDirectory`.
+2. **WP-C1 copilot** and **WP-C2 postmortem** (after B1; A4 is done).
+3. **Wave D:** the demo seed (`POST /api/v1/dev/seed`, dev profile), the Playwright happy path of the First Vertical Slice, polish.
 
 ### Small follow-ups
 - Servicecatalog UI: the admin team pickers only list teams the page already knows about. Switch them to `GET /api/v1/teams`, which now exists.
 - Identity: team listing filters in memory, which is fine at MVP scale but should become a SQL filter later.
+- Knowledge: chunks saved while embeddings were unavailable get vectors only on the next edit. Add a background re-embedding job.
+- Frontend: the main bundle is over 500 kB since `react-markdown`. Lazy-load the playbook pages.
+- On-call: the next 8 weeks show as a table; a calendar grid would be nicer.
 
 ### Working environment (lessons learned)
 - The dev Mac has 4 CPUs and 8 GB RAM, so run **at most 2 agents at once**: one in the main checkout on `main`, one in a worktree. Five parallel agents once filled the disk and all failed.
 - New worktrees are created from the remote's initial commit, so start with `git merge --ff-only main`. When finished, delete the worktree's `frontend/node_modules` and run `./gradlew clean`.
 - Node 22 comes from nvm: `export PATH=$HOME/.nvm/versions/node/v22.23.5/bin:$PATH`. Agents may not source `nvm.sh`, and the system `node` is v16.
-- The repo lives in iCloud-synced `~/Documents`, so `fileproviderd` uploads build output and can offload tracked files. This once emptied `gradlew`; `git checkout -- <file>` restores them. Moving the repo out of iCloud (e.g. to `~/Projects`) is recommended.
+- The repo now lives in `~/Projects/helloAlert`, out of iCloud (in `~/Documents`, `fileproviderd` once offloaded tracked files such as `gradlew`; `git checkout -- <file>` restores them).
+- `./gradlew --stop` stops every daemon on the machine, including another agent's build. Don't run it while another agent is building.
 - Frontend tests use generous timeouts (5 s async, 30 s per test) because of machine load.
 
 ## Waves

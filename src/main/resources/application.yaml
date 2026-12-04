@@ -32,3 +32,10 @@ helloalert:
   llm:
     # none | openai. Choosing an external provider means incident and playbook text is sent to it.
     provider: ${HELLOALERT_LLM_PROVIDER:none}
+    # Required for an external provider (openai): confirms that incident and knowledge text may be sent to it.
+    external-data-sharing-acknowledged: ${HELLOALERT_LLM_EXTERNAL_DATA_SHARING_ACKNOWLEDGED:false}
+    openai:
+      api-key: ${OPENAI_API_KEY:}
+      base-url: ${HELLOALERT_OPENAI_BASE_URL:https://api.openai.com/v1}
+      chat-model: ${HELLOALERT_OPENAI_CHAT_MODEL:gpt-5-mini}
+      embedding-model: ${HELLOALERT_OPENAI_EMBEDDING_MODEL:text-embedding-3-small}
