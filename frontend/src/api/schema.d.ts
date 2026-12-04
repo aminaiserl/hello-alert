@@ -271,6 +271,102 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/teams/{teamId}/playbooks': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        teamId: string
+      }
+      cookie?: never
+    }
+    /**
+     * List the team's active playbooks
+     * @description Team members and the administrator. Ordered by title. The Markdown body is omitted.
+     */
+    get: operations['listPlaybooks']
+    put?: never
+    /**
+     * Create a playbook
+     * @description Team owner or administrator. The Markdown is parsed into sections and commands and indexed for search. Error code INVALID_PLAYBOOK (400) for a blank or too long title, blank or over 1 MB Markdown, or service tags that are not active services of the team.
+     */
+    post: operations['createPlaybook']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/playbooks/{playbookId}': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        playbookId: string
+      }
+      cookie?: never
+    }
+    /**
+     * Get an active playbook with its parsed sections and commands
+     * @description Members of the owning team and the administrator. PLAYBOOK_NOT_FOUND (404) when archived or unknown.
+     */
+    get: operations['getPlaybook']
+    /**
+     * Overwrite a playbook
+     * @description Team owner or administrator. Replaces title, Markdown and service tags (no version history) and re-indexes it.
+     */
+    put: operations['updatePlaybook']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/playbooks/{playbookId}/archive': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        playbookId: string
+      }
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Archive a playbook
+     * @description Team owner or administrator. Archived playbooks are hidden and removed from search.
+     */
+    post: operations['archivePlaybook']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/teams/{teamId}/knowledge/search': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        teamId: string
+      }
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Hybrid search over the team's playbook sections and approved postmortems
+     * @description Team members and the administrator. Vector and full-text rankings are fused by reciprocal rank; hits tagged with serviceId are boosted. Error code INVALID_KNOWLEDGE_QUERY (400).
+     */
+    post: operations['searchKnowledge']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/teams': {
     parameters: {
       query?: never
@@ -442,6 +538,79 @@ export interface components {
     ReassignServiceRequest: {
       /** Format: uuid */
       teamId: string
+    }
+    PlaybookRequest: {
+      title: string
+      /** @description At most 1 MB (UTF-8). */
+      markdown: string
+      /** @description Active services of the playbook's team. */
+      serviceIds?: string[]
+    }
+    PlaybookSummary: {
+      /** Format: uuid */
+      id: string
+      /** Format: uuid */
+      teamId: string
+      title: string
+      serviceIds: string[]
+      /** Format: date-time */
+      createdAt: string
+      /** Format: date-time */
+      updatedAt: string
+    }
+    Playbook: {
+      /** Format: uuid */
+      id: string
+      /** Format: uuid */
+      teamId: string
+      title: string
+      markdown: string
+      serviceIds: string[]
+      sections: components['schemas']['PlaybookSection'][]
+      /** Format: date-time */
+      createdAt: string
+      /** Format: date-time */
+      updatedAt: string
+    }
+    /** @description A part of the playbook split at ATX headings. Ids are s1, s2, ... in document order; text before the first heading is a preamble with level 0 and an empty heading. Deep link with `#<id>`. */
+    PlaybookSection: {
+      id: string
+      heading: string
+      level: number
+      /** @description The section's Markdown including its heading line. */
+      markdown: string
+      commands: components['schemas']['PlaybookCommand'][]
+    }
+    /** @description A fenced code block of the section. */
+    PlaybookCommand: {
+      /** @description <sectionId>.c<n>, e.g. s2.c1 */
+      id: string
+      language: string | null
+      template: string
+      /** @description Names of <name>, {{name}} and ${NAME} placeholders in order of appearance. */
+      placeholders: string[]
+    }
+    KnowledgeSearchRequest: {
+      query: string
+      /** @description Defaults to 8. */
+      limit?: number | null
+      /**
+       * Format: uuid
+       * @description Boost hits from sources tagged with this service.
+       */
+      serviceId?: string | null
+    }
+    KnowledgeHit: {
+      /** @enum {string} */
+      sourceType: 'PLAYBOOK' | 'POSTMORTEM'
+      /** Format: uuid */
+      sourceId: string
+      sourceTitle: string
+      sectionId: string
+      sectionHeading: string
+      /** @description Section Markdown, at most 2000 characters. */
+      excerpt: string
+      score: number
     }
   }
   responses: {
@@ -899,6 +1068,172 @@ export interface operations {
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
       409: components['responses']['Conflict']
+    }
+  }
+  listPlaybooks: {
+    parameters: {
+      query?: {
+        /** @description Only playbooks tagged with this service. */
+        serviceId?: string
+      }
+      header?: never
+      path: {
+        teamId: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Active playbooks */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PlaybookSummary'][]
+        }
+      }
+      401: components['responses']['Unauthenticated']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+    }
+  }
+  createPlaybook: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        teamId: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PlaybookRequest']
+      }
+    }
+    responses: {
+      /** @description Created playbook */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Playbook']
+        }
+      }
+      400: components['responses']['BadRequest']
+      401: components['responses']['Unauthenticated']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+    }
+  }
+  getPlaybook: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        playbookId: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The playbook */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Playbook']
+        }
+      }
+      401: components['responses']['Unauthenticated']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+    }
+  }
+  updatePlaybook: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        playbookId: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PlaybookRequest']
+      }
+    }
+    responses: {
+      /** @description Updated playbook */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Playbook']
+        }
+      }
+      400: components['responses']['BadRequest']
+      401: components['responses']['Unauthenticated']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+    }
+  }
+  archivePlaybook: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        playbookId: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Archived */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      401: components['responses']['Unauthenticated']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+    }
+  }
+  searchKnowledge: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        teamId: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['KnowledgeSearchRequest']
+      }
+    }
+    responses: {
+      /** @description Hits, best first */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['KnowledgeHit'][]
+        }
+      }
+      400: components['responses']['BadRequest']
+      401: components['responses']['Unauthenticated']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
     }
   }
   listTeams: {
