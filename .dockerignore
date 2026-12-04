@@ -1,0 +1,17 @@
+# Build context of the API image: only the Gradle files and src/ are needed.
+.git
+.github
+.gradle
+.idea
+.kotlin
+.vscode
+.claude
+build
+bin
+out
+docs
+frontend
+*.md
+*.log
+.env
+.env.*
