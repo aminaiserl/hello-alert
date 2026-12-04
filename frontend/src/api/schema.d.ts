@@ -509,6 +509,408 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/alerts': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Alerts of the caller's teams and alerts the caller reported
+     * @description Newest first, at most 200. The administrator sees every alert. `mine=true` keeps only alerts the caller reported.
+     */
+    get: operations['listAlerts']
+    put?: never
+    /**
+     * Report an alert
+     * @description Any authenticated user. The service's owning team receives the alert and its on-call responder is notified (every member when nobody is on call, with routingState NEEDS_ATTENTION). Error code INVALID_ALERT (400) for a blank or too long title (200), too long description (10000), severity outside 1–3, or an unknown or archived service.
+     */
+    post: operations['createAlert']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/alerts/{alertId}': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        alertId: string
+      }
+      cookie?: never
+    }
+    /**
+     * An alert with its routing and audit history
+     * @description Team members, the administrator and the reporter.
+     */
+    get: operations['getAlert']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/alerts/{alertId}/acknowledge': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        alertId: string
+      }
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Acknowledge a created alert, stopping escalation
+     * @description Team members and the administrator. 409 ILLEGAL_ALERT_TRANSITION unless the alert is CREATED.
+     */
+    post: operations['acknowledgeAlert']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/alerts/{alertId}/resolve': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        alertId: string
+      }
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Resolve an acknowledged alert
+     * @description Team members and the administrator. 409 ILLEGAL_ALERT_TRANSITION unless the alert is ACKNOWLEDGED.
+     */
+    post: operations['resolveAlert']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/alerts/{alertId}/close': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        alertId: string
+      }
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Close a resolved alert
+     * @description Team members and the administrator. 409 ILLEGAL_ALERT_TRANSITION unless the alert is RESOLVED. Closing an incident closes its linked alerts from any state.
+     */
+    post: operations['closeAlert']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/alerts/{alertId}/severity': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        alertId: string
+      }
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Change the severity with a reason (audited)
+     * @description Team members and the administrator. 400 INVALID_SEVERITY_CHANGE for a severity outside 1–3, the current severity, or a blank reason; 409 ALERT_CLOSED for a closed alert.
+     */
+    post: operations['changeAlertSeverity']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/notifications': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** The caller's latest 50 notifications and unread count */
+    get: operations['listNotifications']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/notifications/unread-count': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /** How many notifications the caller has not read */
+    get: operations['countUnreadNotifications']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/notifications/{notificationId}/read': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        notificationId: string
+      }
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Mark one of the caller's notifications read
+     * @description Idempotent. 404 NOTIFICATION_NOT_FOUND for another user's or an unknown notification.
+     */
+    post: operations['markNotificationRead']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/notifications/read-all': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /** Mark all of the caller's notifications read */
+    post: operations['markAllNotificationsRead']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/incidents': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Incidents of the caller's teams, newest first
+     * @description The administrator sees every incident. At most 200. `alertId` finds the incident an alert is linked to.
+     */
+    get: operations['listIncidents']
+    put?: never
+    /**
+     * Open an incident from one or more alerts of one team
+     * @description Members of the alerts' team and the administrator. The caller becomes the commander; the title defaults to the first alert's title; the severity is the most severe alert's. 400 INVALID_INCIDENT for no alerts, unknown or closed alerts, alerts of several teams, or a title over 200 characters; 409 ALERT_ALREADY_LINKED.
+     */
+    post: operations['createIncident']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/incidents/{incidentId}': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        incidentId: string
+      }
+      cookie?: never
+    }
+    /** An incident with its linked alerts (team members) */
+    get: operations['getIncident']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/incidents/{incidentId}/status': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        incidentId: string
+      }
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Move the incident to another status (team members)
+     * @description OPEN → INVESTIGATING → RESOLVED → CLOSED, and RESOLVED → INVESTIGATING to reopen; anything else is 409 ILLEGAL_INCIDENT_TRANSITION. Closing closes every linked alert and records each on the timeline.
+     */
+    post: operations['changeIncidentStatus']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/incidents/{incidentId}/alerts': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        incidentId: string
+      }
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Link an alert of the same team (team members)
+     * @description The severity follows the most severe linked alert unless it was overridden. 400 INVALID_INCIDENT for an unknown, closed or other team's alert; 409 ALERT_ALREADY_LINKED, INCIDENT_CLOSED.
+     */
+    post: operations['linkIncidentAlert']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/incidents/{incidentId}/alerts/{alertId}': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        incidentId: string
+        alertId: string
+      }
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    post?: never
+    /**
+     * Unlink an alert (team members)
+     * @description 404 ALERT_NOT_LINKED; 409 LAST_LINKED_ALERT (an incident keeps at least one alert), INCIDENT_CLOSED.
+     */
+    delete: operations['unlinkIncidentAlert']
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/incidents/{incidentId}/severity': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        incidentId: string
+      }
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Override the severity with a reason (team members)
+     * @description From then on linking alerts no longer changes the severity. 400 INVALID_SEVERITY_CHANGE; 409 INCIDENT_CLOSED.
+     */
+    post: operations['changeIncidentSeverity']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/incidents/{incidentId}/commander': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        incidentId: string
+      }
+      cookie?: never
+    }
+    get?: never
+    /**
+     * Make a team member the commander (team members)
+     * @description 400 INVALID_COMMANDER if the user is not a member of the incident's team.
+     */
+    put: operations['assignIncidentCommander']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/incidents/{incidentId}/timeline': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        incidentId: string
+      }
+      cookie?: never
+    }
+    /** The incident timeline, oldest first (team members) */
+    get: operations['getIncidentTimeline']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/incidents/{incidentId}/notes': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        incidentId: string
+      }
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Add a responder note to the timeline (team members)
+     * @description 400 INVALID_NOTE for a blank note or one over 10000 characters. The first line is the summary.
+     */
+    post: operations['addIncidentNote']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/teams': {
     parameters: {
       query?: never
@@ -848,6 +1250,203 @@ export interface components {
       /** @description Section Markdown, at most 2000 characters. */
       excerpt: string
       score: number
+    }
+    /** @enum {string} */
+    AlertStatus: 'CREATED' | 'ACKNOWLEDGED' | 'RESOLVED' | 'CLOSED'
+    /**
+     * @description ROUTED (on-call responder notified), ESCALATED (owner notified), NEEDS_ATTENTION (nobody on call; every member notified).
+     * @enum {string}
+     */
+    RoutingState: 'ROUTED' | 'ESCALATED' | 'NEEDS_ATTENTION'
+    /** @enum {string} */
+    RoutingStep: 'RESPONDER' | 'RETRY' | 'OWNER' | 'ALL_MEMBERS'
+    /** @enum {string} */
+    AlertEventType: 'CREATED' | 'NOTIFIED' | 'ACKNOWLEDGED' | 'RESOLVED' | 'CLOSED' | 'SEVERITY_CHANGED'
+    CreateAlertRequest: {
+      title: string
+      description?: string | null
+      /** Format: uuid */
+      serviceId: string
+      /** @description 1 Critical, 2 High, 3 Moderate. */
+      severity: number
+    }
+    ChangeSeverityRequest: {
+      severity: number
+      reason: string
+    }
+    /** @description Team and service names are captured when the alert is reported. */
+    Alert: {
+      /** Format: uuid */
+      id: string
+      /** Format: uuid */
+      teamId: string
+      teamName: string
+      /** Format: uuid */
+      serviceId: string
+      serviceName: string
+      title: string
+      description: string
+      severity: number
+      status: components['schemas']['AlertStatus']
+      routingState: components['schemas']['RoutingState']
+      /** Format: uuid */
+      reporterId: string
+      /** Format: date-time */
+      createdAt: string
+      /** Format: date-time */
+      updatedAt: string
+      /** Format: date-time */
+      acknowledgedAt: string | null
+      /** Format: uuid */
+      acknowledgedBy: string | null
+      /** Format: date-time */
+      resolvedAt: string | null
+      /** Format: uuid */
+      resolvedBy: string | null
+      /** Format: date-time */
+      closedAt: string | null
+      /** Format: uuid */
+      closedBy: string | null
+    }
+    Person: {
+      /** Format: uuid */
+      userId: string
+      /** @description Null if the account was deactivated. */
+      fullName: string | null
+    }
+    AlertEvent: {
+      /** Format: uuid */
+      id: string
+      type: components['schemas']['AlertEventType']
+      /** @description Null for system actions (routing and escalation). */
+      actor: components['schemas']['Person'] | null
+      /** Format: date-time */
+      occurredAt: string
+      /** @description Set on NOTIFIED events. */
+      step: components['schemas']['RoutingStep'] | null
+      recipients: components['schemas']['Person'][]
+      fromSeverity: number | null
+      toSeverity: number | null
+      /** @description The reason of a severity change, or why the alert was closed. */
+      note: string | null
+    }
+    AlertDetail: {
+      alert: components['schemas']['Alert']
+      reporter: components['schemas']['Person']
+      history: components['schemas']['AlertEvent'][]
+      /**
+       * Format: date-time
+       * @description When the next escalation step runs unless someone acknowledges.
+       */
+      nextEscalationAt: string | null
+    }
+    Notification: {
+      /** Format: uuid */
+      id: string
+      /** @description ALERT_ASSIGNED, ALERT_REMINDER, ALERT_ESCALATED or ALERT_UNROUTED. */
+      type: string
+      title: string
+      /** Format: uuid */
+      alertId: string | null
+      /** Format: uuid */
+      incidentId: string | null
+      /** Format: date-time */
+      createdAt: string
+      /** Format: date-time */
+      readAt: string | null
+    }
+    NotificationList: {
+      unreadCount: number
+      items: components['schemas']['Notification'][]
+    }
+    UnreadCount: {
+      count: number
+    }
+    /** @enum {string} */
+    IncidentStatus: 'OPEN' | 'INVESTIGATING' | 'RESOLVED' | 'CLOSED'
+    CreateIncidentRequest: {
+      alertIds: string[]
+      /** @description Defaults to the first alert's title. */
+      title?: string | null
+    }
+    ChangeIncidentStatusRequest: {
+      status: components['schemas']['IncidentStatus']
+    }
+    LinkAlertRequest: {
+      /** Format: uuid */
+      alertId: string
+    }
+    ChangeIncidentSeverityRequest: {
+      severity: number
+      reason: string
+    }
+    AssignCommanderRequest: {
+      /** Format: uuid */
+      userId: string
+    }
+    AddNoteRequest: {
+      text: string
+    }
+    Incident: {
+      /** Format: uuid */
+      id: string
+      /** Format: uuid */
+      teamId: string
+      /** Format: int64 */
+      number: number
+      /** @description Team-scoped label, e.g. INC-42. */
+      key: string
+      title: string
+      status: components['schemas']['IncidentStatus']
+      severity: number
+      /** @description True once someone set the severity by hand; until then it follows the most severe linked alert. */
+      severityOverridden: boolean
+      /** Format: uuid */
+      commanderId: string | null
+      /** Format: uuid */
+      createdBy: string
+      /** Format: date-time */
+      openedAt: string
+      /** Format: date-time */
+      updatedAt: string
+      /** Format: date-time */
+      resolvedAt: string | null
+      /** Format: date-time */
+      closedAt: string | null
+    }
+    IncidentAlert: {
+      /** Format: uuid */
+      id: string
+      title: string
+      /** Format: uuid */
+      serviceId: string
+      serviceName: string
+      severity: number
+      status: components['schemas']['AlertStatus']
+      /** Format: date-time */
+      createdAt: string
+    }
+    IncidentDetail: {
+      incident: components['schemas']['Incident']
+      teamName: string | null
+      commander: components['schemas']['Person'] | null
+      alerts: components['schemas']['IncidentAlert'][]
+    }
+    TimelineEntry: {
+      /** Format: uuid */
+      id: string
+      /** Format: int64 */
+      sequence: number
+      /** @description INCIDENT_OPENED, STATUS_CHANGED, ALERT_LINKED, ALERT_UNLINKED, ALERT_CLOSED, SEVERITY_CHANGED, COMMANDER_CHANGED, NOTE, and entries of other modules (e.g. COPILOT_STEP_RAN, POSTMORTEM_APPROVED). */
+      type: string
+      /** @description Null for system entries. */
+      actor: components['schemas']['Person'] | null
+      summary: string
+      details: {
+        [key: string]: unknown
+      }
+      /** Format: date-time */
+      occurredAt: string
     }
   }
   responses: {
@@ -1710,6 +2309,562 @@ export interface operations {
         }
         content: {
           'application/json': components['schemas']['KnowledgeHit'][]
+        }
+      }
+      400: components['responses']['BadRequest']
+      401: components['responses']['Unauthenticated']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+    }
+  }
+  listAlerts: {
+    parameters: {
+      query?: {
+        teamId?: string
+        status?: components['schemas']['AlertStatus']
+        severity?: number
+        mine?: boolean
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Matching alerts */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Alert'][]
+        }
+      }
+      400: components['responses']['BadRequest']
+      401: components['responses']['Unauthenticated']
+    }
+  }
+  createAlert: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CreateAlertRequest']
+      }
+    }
+    responses: {
+      /** @description Reported alert */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Alert']
+        }
+      }
+      400: components['responses']['BadRequest']
+      401: components['responses']['Unauthenticated']
+    }
+  }
+  getAlert: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        alertId: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The alert */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['AlertDetail']
+        }
+      }
+      401: components['responses']['Unauthenticated']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+    }
+  }
+  acknowledgeAlert: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        alertId: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The acknowledged alert */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Alert']
+        }
+      }
+      401: components['responses']['Unauthenticated']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      409: components['responses']['Conflict']
+    }
+  }
+  resolveAlert: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        alertId: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The resolved alert */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Alert']
+        }
+      }
+      401: components['responses']['Unauthenticated']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      409: components['responses']['Conflict']
+    }
+  }
+  closeAlert: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        alertId: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The closed alert */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Alert']
+        }
+      }
+      401: components['responses']['Unauthenticated']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      409: components['responses']['Conflict']
+    }
+  }
+  changeAlertSeverity: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        alertId: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ChangeSeverityRequest']
+      }
+    }
+    responses: {
+      /** @description The changed alert */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Alert']
+        }
+      }
+      400: components['responses']['BadRequest']
+      401: components['responses']['Unauthenticated']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      409: components['responses']['Conflict']
+    }
+  }
+  listNotifications: {
+    parameters: {
+      query?: {
+        unreadOnly?: boolean
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Newest first */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['NotificationList']
+        }
+      }
+      401: components['responses']['Unauthenticated']
+    }
+  }
+  countUnreadNotifications: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Unread count */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['UnreadCount']
+        }
+      }
+      401: components['responses']['Unauthenticated']
+    }
+  }
+  markNotificationRead: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        notificationId: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Marked read */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      401: components['responses']['Unauthenticated']
+      404: components['responses']['NotFound']
+    }
+  }
+  markAllNotificationsRead: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Marked read */
+      204: {
+        headers: {
+          [name: string]: unknown
+        }
+        content?: never
+      }
+      401: components['responses']['Unauthenticated']
+    }
+  }
+  listIncidents: {
+    parameters: {
+      query?: {
+        teamId?: string
+        status?: components['schemas']['IncidentStatus']
+        alertId?: string
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Matching incidents */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Incident'][]
+        }
+      }
+      400: components['responses']['BadRequest']
+      401: components['responses']['Unauthenticated']
+    }
+  }
+  createIncident: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CreateIncidentRequest']
+      }
+    }
+    responses: {
+      /** @description The opened incident */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['IncidentDetail']
+        }
+      }
+      400: components['responses']['BadRequest']
+      401: components['responses']['Unauthenticated']
+      403: components['responses']['Forbidden']
+      409: components['responses']['Conflict']
+    }
+  }
+  getIncident: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        incidentId: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The incident */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['IncidentDetail']
+        }
+      }
+      401: components['responses']['Unauthenticated']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+    }
+  }
+  changeIncidentStatus: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        incidentId: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ChangeIncidentStatusRequest']
+      }
+    }
+    responses: {
+      /** @description The incident */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Incident']
+        }
+      }
+      400: components['responses']['BadRequest']
+      401: components['responses']['Unauthenticated']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      409: components['responses']['Conflict']
+    }
+  }
+  linkIncidentAlert: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        incidentId: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['LinkAlertRequest']
+      }
+    }
+    responses: {
+      /** @description The incident */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Incident']
+        }
+      }
+      400: components['responses']['BadRequest']
+      401: components['responses']['Unauthenticated']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      409: components['responses']['Conflict']
+    }
+  }
+  unlinkIncidentAlert: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        incidentId: string
+        alertId: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The incident */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Incident']
+        }
+      }
+      401: components['responses']['Unauthenticated']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      409: components['responses']['Conflict']
+    }
+  }
+  changeIncidentSeverity: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        incidentId: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ChangeIncidentSeverityRequest']
+      }
+    }
+    responses: {
+      /** @description The incident */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Incident']
+        }
+      }
+      400: components['responses']['BadRequest']
+      401: components['responses']['Unauthenticated']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      409: components['responses']['Conflict']
+    }
+  }
+  assignIncidentCommander: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        incidentId: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AssignCommanderRequest']
+      }
+    }
+    responses: {
+      /** @description The incident */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Incident']
+        }
+      }
+      400: components['responses']['BadRequest']
+      401: components['responses']['Unauthenticated']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+    }
+  }
+  getIncidentTimeline: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        incidentId: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Entries ordered by occurredAt, then sequence */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TimelineEntry'][]
+        }
+      }
+      401: components['responses']['Unauthenticated']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+    }
+  }
+  addIncidentNote: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        incidentId: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AddNoteRequest']
+      }
+    }
+    responses: {
+      /** @description The NOTE entry */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['TimelineEntry']
         }
       }
       400: components['responses']['BadRequest']

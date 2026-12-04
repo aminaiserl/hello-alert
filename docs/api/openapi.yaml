@@ -889,10 +889,672 @@ paths:
   #
   #
   # >>> paths: alerts — add alerts paths directly below this line
+  /api/v1/alerts:
+    get:
+      operationId: listAlerts
+      summary: Alerts of the caller's teams and alerts the caller reported
+      description: >-
+        Newest first, at most 200. The administrator sees every alert. `mine=true` keeps only alerts the caller
+        reported.
+      tags: [alerts]
+      security:
+        - basicAuth: []
+      parameters:
+        - name: teamId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/AlertStatus'
+        - name: severity
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 3
+        - name: mine
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+      responses:
+        '200':
+          description: Matching alerts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Alert'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+    post:
+      operationId: createAlert
+      summary: Report an alert
+      description: >-
+        Any authenticated user. The service's owning team receives the alert and its on-call responder is notified
+        (every member when nobody is on call, with routingState NEEDS_ATTENTION). Error code INVALID_ALERT (400)
+        for a blank or too long title (200), too long description (10000), severity outside 1–3, or an unknown or
+        archived service.
+      tags: [alerts]
+      security:
+        - basicAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAlertRequest'
+      responses:
+        '201':
+          description: Reported alert
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Alert'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+  /api/v1/alerts/{alertId}:
+    parameters:
+      - name: alertId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getAlert
+      summary: An alert with its routing and audit history
+      description: Team members, the administrator and the reporter.
+      tags: [alerts]
+      security:
+        - basicAuth: []
+      responses:
+        '200':
+          description: The alert
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AlertDetail'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/alerts/{alertId}/acknowledge:
+    parameters:
+      - name: alertId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: acknowledgeAlert
+      summary: Acknowledge a created alert, stopping escalation
+      description: Team members and the administrator. 409 ILLEGAL_ALERT_TRANSITION unless the alert is CREATED.
+      tags: [alerts]
+      security:
+        - basicAuth: []
+      responses:
+        '200':
+          description: The acknowledged alert
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Alert'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/v1/alerts/{alertId}/resolve:
+    parameters:
+      - name: alertId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: resolveAlert
+      summary: Resolve an acknowledged alert
+      description: Team members and the administrator. 409 ILLEGAL_ALERT_TRANSITION unless the alert is ACKNOWLEDGED.
+      tags: [alerts]
+      security:
+        - basicAuth: []
+      responses:
+        '200':
+          description: The resolved alert
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Alert'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/v1/alerts/{alertId}/close:
+    parameters:
+      - name: alertId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: closeAlert
+      summary: Close a resolved alert
+      description: >-
+        Team members and the administrator. 409 ILLEGAL_ALERT_TRANSITION unless the alert is RESOLVED. Closing an
+        incident closes its linked alerts from any state.
+      tags: [alerts]
+      security:
+        - basicAuth: []
+      responses:
+        '200':
+          description: The closed alert
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Alert'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/v1/alerts/{alertId}/severity:
+    parameters:
+      - name: alertId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: changeAlertSeverity
+      summary: Change the severity with a reason (audited)
+      description: >-
+        Team members and the administrator. 400 INVALID_SEVERITY_CHANGE for a severity outside 1–3, the current
+        severity, or a blank reason; 409 ALERT_CLOSED for a closed alert.
+      tags: [alerts]
+      security:
+        - basicAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeSeverityRequest'
+      responses:
+        '200':
+          description: The changed alert
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Alert'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/v1/notifications:
+    get:
+      operationId: listNotifications
+      summary: The caller's latest 50 notifications and unread count
+      tags: [notifications]
+      security:
+        - basicAuth: []
+      parameters:
+        - name: unreadOnly
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+      responses:
+        '200':
+          description: Newest first
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationList'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+  /api/v1/notifications/unread-count:
+    get:
+      operationId: countUnreadNotifications
+      summary: How many notifications the caller has not read
+      tags: [notifications]
+      security:
+        - basicAuth: []
+      responses:
+        '200':
+          description: Unread count
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnreadCount'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+  /api/v1/notifications/{notificationId}/read:
+    parameters:
+      - name: notificationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: markNotificationRead
+      summary: Mark one of the caller's notifications read
+      description: Idempotent. 404 NOTIFICATION_NOT_FOUND for another user's or an unknown notification.
+      tags: [notifications]
+      security:
+        - basicAuth: []
+      responses:
+        '204':
+          description: Marked read
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/notifications/read-all:
+    post:
+      operationId: markAllNotificationsRead
+      summary: Mark all of the caller's notifications read
+      tags: [notifications]
+      security:
+        - basicAuth: []
+      responses:
+        '204':
+          description: Marked read
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
   #
   #
   #
   # >>> paths: incidents — add incidents paths directly below this line
+  /api/v1/incidents:
+    get:
+      operationId: listIncidents
+      summary: Incidents of the caller's teams, newest first
+      description: The administrator sees every incident. At most 200. `alertId` finds the incident an alert is linked to.
+      tags: [incidents]
+      security:
+        - basicAuth: []
+      parameters:
+        - name: teamId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/IncidentStatus'
+        - name: alertId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Matching incidents
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Incident'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+    post:
+      operationId: createIncident
+      summary: Open an incident from one or more alerts of one team
+      description: >-
+        Members of the alerts' team and the administrator. The caller becomes the commander; the title defaults to
+        the first alert's title; the severity is the most severe alert's. 400 INVALID_INCIDENT for no alerts,
+        unknown or closed alerts, alerts of several teams, or a title over 200 characters; 409 ALERT_ALREADY_LINKED.
+      tags: [incidents]
+      security:
+        - basicAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateIncidentRequest'
+      responses:
+        '201':
+          description: The opened incident
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IncidentDetail'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/v1/incidents/{incidentId}:
+    parameters:
+      - name: incidentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getIncident
+      summary: An incident with its linked alerts (team members)
+      tags: [incidents]
+      security:
+        - basicAuth: []
+      responses:
+        '200':
+          description: The incident
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IncidentDetail'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/incidents/{incidentId}/status:
+    parameters:
+      - name: incidentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: changeIncidentStatus
+      summary: Move the incident to another status (team members)
+      description: >-
+        OPEN → INVESTIGATING → RESOLVED → CLOSED, and RESOLVED → INVESTIGATING to reopen; anything else is 409
+        ILLEGAL_INCIDENT_TRANSITION. Closing closes every linked alert and records each on the timeline.
+      tags: [incidents]
+      security:
+        - basicAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeIncidentStatusRequest'
+      responses:
+        '200':
+          description: The incident
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Incident'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/v1/incidents/{incidentId}/alerts:
+    parameters:
+      - name: incidentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: linkIncidentAlert
+      summary: Link an alert of the same team (team members)
+      description: >-
+        The severity follows the most severe linked alert unless it was overridden. 400 INVALID_INCIDENT for an
+        unknown, closed or other team's alert; 409 ALERT_ALREADY_LINKED, INCIDENT_CLOSED.
+      tags: [incidents]
+      security:
+        - basicAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LinkAlertRequest'
+      responses:
+        '200':
+          description: The incident
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Incident'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/v1/incidents/{incidentId}/alerts/{alertId}:
+    parameters:
+      - name: incidentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: alertId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    delete:
+      operationId: unlinkIncidentAlert
+      summary: Unlink an alert (team members)
+      description: 404 ALERT_NOT_LINKED; 409 LAST_LINKED_ALERT (an incident keeps at least one alert), INCIDENT_CLOSED.
+      tags: [incidents]
+      security:
+        - basicAuth: []
+      responses:
+        '200':
+          description: The incident
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Incident'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/v1/incidents/{incidentId}/severity:
+    parameters:
+      - name: incidentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: changeIncidentSeverity
+      summary: Override the severity with a reason (team members)
+      description: >-
+        From then on linking alerts no longer changes the severity. 400 INVALID_SEVERITY_CHANGE; 409 INCIDENT_CLOSED.
+      tags: [incidents]
+      security:
+        - basicAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeIncidentSeverityRequest'
+      responses:
+        '200':
+          description: The incident
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Incident'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/v1/incidents/{incidentId}/commander:
+    parameters:
+      - name: incidentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      operationId: assignIncidentCommander
+      summary: Make a team member the commander (team members)
+      description: 400 INVALID_COMMANDER if the user is not a member of the incident's team.
+      tags: [incidents]
+      security:
+        - basicAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssignCommanderRequest'
+      responses:
+        '200':
+          description: The incident
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Incident'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/incidents/{incidentId}/timeline:
+    parameters:
+      - name: incidentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getIncidentTimeline
+      summary: The incident timeline, oldest first (team members)
+      tags: [incidents]
+      security:
+        - basicAuth: []
+      responses:
+        '200':
+          description: Entries ordered by occurredAt, then sequence
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TimelineEntry'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/incidents/{incidentId}/notes:
+    parameters:
+      - name: incidentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: addIncidentNote
+      summary: Add a responder note to the timeline (team members)
+      description: 400 INVALID_NOTE for a blank note or one over 10000 characters. The first line is the summary.
+      tags: [incidents]
+      security:
+        - basicAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddNoteRequest'
+      responses:
+        '201':
+          description: The NOTE entry
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimelineEntry'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   #
   #
   #
@@ -1611,10 +2273,373 @@ components:
     #
     #
     # >>> schemas: alerts — add alerts schemas directly below this line
+    AlertStatus:
+      type: string
+      enum: [CREATED, ACKNOWLEDGED, RESOLVED, CLOSED]
+    RoutingState:
+      type: string
+      description: ROUTED (on-call responder notified), ESCALATED (owner notified), NEEDS_ATTENTION (nobody on call; every member notified).
+      enum: [ROUTED, ESCALATED, NEEDS_ATTENTION]
+    RoutingStep:
+      type: string
+      enum: [RESPONDER, RETRY, OWNER, ALL_MEMBERS]
+    AlertEventType:
+      type: string
+      enum: [CREATED, NOTIFIED, ACKNOWLEDGED, RESOLVED, CLOSED, SEVERITY_CHANGED]
+    CreateAlertRequest:
+      type: object
+      required: [title, serviceId, severity]
+      properties:
+        title:
+          type: string
+          maxLength: 200
+        description:
+          type: [string, 'null']
+          maxLength: 10000
+        serviceId:
+          type: string
+          format: uuid
+        severity:
+          type: integer
+          minimum: 1
+          maximum: 3
+          description: 1 Critical, 2 High, 3 Moderate.
+    ChangeSeverityRequest:
+      type: object
+      required: [severity, reason]
+      properties:
+        severity:
+          type: integer
+          minimum: 1
+          maximum: 3
+        reason:
+          type: string
+          maxLength: 1000
+    Alert:
+      type: object
+      description: Team and service names are captured when the alert is reported.
+      required:
+        [id, teamId, teamName, serviceId, serviceName, title, description, severity, status, routingState, reporterId,
+         createdAt, updatedAt, acknowledgedAt, acknowledgedBy, resolvedAt, resolvedBy, closedAt, closedBy]
+      properties:
+        id:
+          type: string
+          format: uuid
+        teamId:
+          type: string
+          format: uuid
+        teamName:
+          type: string
+        serviceId:
+          type: string
+          format: uuid
+        serviceName:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+        severity:
+          type: integer
+        status:
+          $ref: '#/components/schemas/AlertStatus'
+        routingState:
+          $ref: '#/components/schemas/RoutingState'
+        reporterId:
+          type: string
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        acknowledgedAt:
+          type: [string, 'null']
+          format: date-time
+        acknowledgedBy:
+          type: [string, 'null']
+          format: uuid
+        resolvedAt:
+          type: [string, 'null']
+          format: date-time
+        resolvedBy:
+          type: [string, 'null']
+          format: uuid
+        closedAt:
+          type: [string, 'null']
+          format: date-time
+        closedBy:
+          type: [string, 'null']
+          format: uuid
+    Person:
+      type: object
+      required: [userId, fullName]
+      properties:
+        userId:
+          type: string
+          format: uuid
+        fullName:
+          type: [string, 'null']
+          description: Null if the account was deactivated.
+    AlertEvent:
+      type: object
+      required: [id, type, actor, occurredAt, step, recipients, fromSeverity, toSeverity, note]
+      properties:
+        id:
+          type: string
+          format: uuid
+        type:
+          $ref: '#/components/schemas/AlertEventType'
+        actor:
+          description: Null for system actions (routing and escalation).
+          oneOf:
+            - $ref: '#/components/schemas/Person'
+            - type: 'null'
+        occurredAt:
+          type: string
+          format: date-time
+        step:
+          description: Set on NOTIFIED events.
+          oneOf:
+            - $ref: '#/components/schemas/RoutingStep'
+            - type: 'null'
+        recipients:
+          type: array
+          items:
+            $ref: '#/components/schemas/Person'
+        fromSeverity:
+          type: [integer, 'null']
+        toSeverity:
+          type: [integer, 'null']
+        note:
+          type: [string, 'null']
+          description: The reason of a severity change, or why the alert was closed.
+    AlertDetail:
+      type: object
+      required: [alert, reporter, history, nextEscalationAt]
+      properties:
+        alert:
+          $ref: '#/components/schemas/Alert'
+        reporter:
+          $ref: '#/components/schemas/Person'
+        history:
+          type: array
+          items:
+            $ref: '#/components/schemas/AlertEvent'
+        nextEscalationAt:
+          type: [string, 'null']
+          format: date-time
+          description: When the next escalation step runs unless someone acknowledges.
+    Notification:
+      type: object
+      required: [id, type, title, alertId, incidentId, createdAt, readAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        type:
+          type: string
+          description: ALERT_ASSIGNED, ALERT_REMINDER, ALERT_ESCALATED or ALERT_UNROUTED.
+        title:
+          type: string
+        alertId:
+          type: [string, 'null']
+          format: uuid
+        incidentId:
+          type: [string, 'null']
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+        readAt:
+          type: [string, 'null']
+          format: date-time
+    NotificationList:
+      type: object
+      required: [unreadCount, items]
+      properties:
+        unreadCount:
+          type: integer
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Notification'
+    UnreadCount:
+      type: object
+      required: [count]
+      properties:
+        count:
+          type: integer
     #
     #
     #
     # >>> schemas: incidents — add incidents schemas directly below this line
+    IncidentStatus:
+      type: string
+      enum: [OPEN, INVESTIGATING, RESOLVED, CLOSED]
+    CreateIncidentRequest:
+      type: object
+      required: [alertIds]
+      properties:
+        alertIds:
+          type: array
+          minItems: 1
+          items:
+            type: string
+            format: uuid
+        title:
+          type: [string, 'null']
+          maxLength: 200
+          description: Defaults to the first alert's title.
+    ChangeIncidentStatusRequest:
+      type: object
+      required: [status]
+      properties:
+        status:
+          $ref: '#/components/schemas/IncidentStatus'
+    LinkAlertRequest:
+      type: object
+      required: [alertId]
+      properties:
+        alertId:
+          type: string
+          format: uuid
+    ChangeIncidentSeverityRequest:
+      type: object
+      required: [severity, reason]
+      properties:
+        severity:
+          type: integer
+          minimum: 1
+          maximum: 3
+        reason:
+          type: string
+          maxLength: 1000
+    AssignCommanderRequest:
+      type: object
+      required: [userId]
+      properties:
+        userId:
+          type: string
+          format: uuid
+    AddNoteRequest:
+      type: object
+      required: [text]
+      properties:
+        text:
+          type: string
+          maxLength: 10000
+    Incident:
+      type: object
+      required:
+        [id, teamId, number, key, title, status, severity, severityOverridden, commanderId, createdBy, openedAt,
+         updatedAt, resolvedAt, closedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        teamId:
+          type: string
+          format: uuid
+        number:
+          type: integer
+          format: int64
+        key:
+          type: string
+          description: Team-scoped label, e.g. INC-42.
+        title:
+          type: string
+        status:
+          $ref: '#/components/schemas/IncidentStatus'
+        severity:
+          type: integer
+        severityOverridden:
+          type: boolean
+          description: True once someone set the severity by hand; until then it follows the most severe linked alert.
+        commanderId:
+          type: [string, 'null']
+          format: uuid
+        createdBy:
+          type: string
+          format: uuid
+        openedAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        resolvedAt:
+          type: [string, 'null']
+          format: date-time
+        closedAt:
+          type: [string, 'null']
+          format: date-time
+    IncidentAlert:
+      type: object
+      required: [id, title, serviceId, serviceName, severity, status, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        serviceId:
+          type: string
+          format: uuid
+        serviceName:
+          type: string
+        severity:
+          type: integer
+        status:
+          $ref: '#/components/schemas/AlertStatus'
+        createdAt:
+          type: string
+          format: date-time
+    IncidentDetail:
+      type: object
+      required: [incident, teamName, commander, alerts]
+      properties:
+        incident:
+          $ref: '#/components/schemas/Incident'
+        teamName:
+          type: [string, 'null']
+        commander:
+          oneOf:
+            - $ref: '#/components/schemas/Person'
+            - type: 'null'
+        alerts:
+          type: array
+          items:
+            $ref: '#/components/schemas/IncidentAlert'
+    TimelineEntry:
+      type: object
+      required: [id, sequence, type, actor, summary, details, occurredAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        sequence:
+          type: integer
+          format: int64
+        type:
+          type: string
+          description: >-
+            INCIDENT_OPENED, STATUS_CHANGED, ALERT_LINKED, ALERT_UNLINKED, ALERT_CLOSED, SEVERITY_CHANGED,
+            COMMANDER_CHANGED, NOTE, and entries of other modules (e.g. COPILOT_STEP_RAN, POSTMORTEM_APPROVED).
+        actor:
+          description: Null for system entries.
+          oneOf:
+            - $ref: '#/components/schemas/Person'
+            - type: 'null'
+        summary:
+          type: string
+        details:
+          type: object
+          additionalProperties: true
+        occurredAt:
+          type: string
+          format: date-time
     #
     #
     #
