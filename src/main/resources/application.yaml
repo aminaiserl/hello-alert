@@ -39,3 +39,8 @@ helloalert:
       base-url: ${HELLOALERT_OPENAI_BASE_URL:https://api.openai.com/v1}
       chat-model: ${HELLOALERT_OPENAI_CHAT_MODEL:gpt-5-mini}
       embedding-model: ${HELLOALERT_OPENAI_EMBEDDING_MODEL:text-embedding-3-small}
+  alerts:
+    escalation:
+      # Runs due escalation steps (retry the responder, then notify the owner). Safe with several instances.
+      poller-enabled: ${HELLOALERT_ESCALATION_POLLER_ENABLED:true}
+      poll-interval: ${HELLOALERT_ESCALATION_POLL_INTERVAL:PT15S}
