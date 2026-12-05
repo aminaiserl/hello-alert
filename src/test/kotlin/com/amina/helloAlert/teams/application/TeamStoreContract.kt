@@ -54,6 +54,29 @@ abstract class TeamStoreContract {
     }
 
     @Test
+    fun `lists only the teams a user is an active member of, ordered by name`() {
+        val token = UUID.randomUUID().toString()
+        val beta = givenTeam("Beta $token", null)
+        val alpha = givenTeam("alpha $token", "First team")
+        val left = givenTeam("Left $token", null)
+        givenTeam("Other $token", null)
+        val user = givenUser("Mia Member")
+        val owner = givenUser("Olga Owner")
+        givenMember(beta, user, TeamRole.RESPONDER)
+        givenMember(alpha, user, TeamRole.OWNER)
+        givenMember(alpha, owner, TeamRole.RESPONDER)
+        givenMember(left, user, TeamRole.RESPONDER)
+        store.removeMember(left, user, now)
+
+        val listed = store.listForMember(user)
+
+        assertEquals(listOf(alpha, beta), listed.map { it.id })
+        assertEquals(store.find(alpha), listed[0])
+        assertEquals(2, listed[0].memberCount)
+        assertEquals(emptyList<TeamSummary>(), store.listForMember(givenUser("Nobody")))
+    }
+
+    @Test
     fun `finds a single team and nothing for unknown ids`() {
         val team = givenTeam("Find ${UUID.randomUUID()}", "Desc")
 

@@ -28,6 +28,9 @@ interface TeamStore {
     /** Active teams ordered by name (case-insensitive). */
     fun listAll(): List<TeamSummary>
 
+    /** Active teams [userId] has an active membership in, ordered by name (case-insensitive). */
+    fun listForMember(userId: UUID): List<TeamSummary>
+
     fun find(teamId: UUID): TeamSummary?
 
     /** Throws [AlreadyAMember] if [userId] already has an active membership. */
@@ -71,10 +74,8 @@ class TeamQueries(
     /** The administrator sees every team; everybody else sees the teams they belong to. */
     fun list(actor: Actor): List<TeamListItem> {
         val roles = teamAccess.teamsOf(actor.userId).associate { it.teamId to it.role }
-        return store
-            .listAll()
-            .filter { actor.isAdmin || it.id in roles }
-            .map { TeamListItem(it, roles[it.id]) }
+        val teams = if (actor.isAdmin) store.listAll() else store.listForMember(actor.userId)
+        return teams.map { TeamListItem(it, roles[it.id]) }
     }
 
     fun get(

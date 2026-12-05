@@ -20,6 +20,18 @@ class JooqTeamStore(
     override fun listAll(): List<TeamSummary> =
         dsl.fetch("$SELECT_SUMMARY WHERE t.deleted_at IS NULL ORDER BY LOWER(t.name), t.id").map(::toSummary)
 
+    override fun listForMember(userId: UUID): List<TeamSummary> =
+        dsl
+            .fetch(
+                """
+                $SELECT_SUMMARY
+                WHERE t.deleted_at IS NULL
+                  AND EXISTS (SELECT 1 FROM team_memberships mm WHERE mm.team_id = t.id AND mm.user_id = ? AND mm.deleted_at IS NULL)
+                ORDER BY LOWER(t.name), t.id
+                """.trimIndent(),
+                userId,
+            ).map(::toSummary)
+
     override fun find(teamId: UUID): TeamSummary? =
         dsl
             .fetchOptional("$SELECT_SUMMARY WHERE t.id = ? AND t.deleted_at IS NULL", teamId)

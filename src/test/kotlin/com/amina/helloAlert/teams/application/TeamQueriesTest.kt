@@ -47,6 +47,13 @@ class TeamQueriesTest {
     }
 
     @Test
+    fun `users without a team list nothing`() {
+        val loner = Actor(users.add(email = "l@example.com", fullName = "Lou Loner"), "l@example.com", "Lou Loner", false)
+
+        assertEquals(emptyList<TeamListItem>(), queries.list(loner))
+    }
+
+    @Test
     fun `members see team detail with members`() {
         val detail = queries.get(user, payments)
 
