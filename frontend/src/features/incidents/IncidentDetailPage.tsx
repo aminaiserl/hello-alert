@@ -22,8 +22,7 @@ import { ALERT_STATUS_LABELS, SEVERITIES } from '@/features/alerts/api'
 import { SeverityBadge, StatusBadge } from '@/features/alerts/SeverityBadge'
 import { formatTime, nativeSelectClass, useCanHandle } from '@/features/alerts/teams'
 import { CopilotPanel } from '@/features/copilot'
-// The postmortem module's index does not re-export the panel yet, so import it from its file.
-import { IncidentPostmortemPanel } from '@/features/postmortem/IncidentPostmortemPanel'
+import { IncidentPostmortemPanel } from '@/features/postmortem'
 import {
   INCIDENT_STATUS_LABELS,
   incidentErrorMessage,

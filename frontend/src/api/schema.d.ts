@@ -960,6 +960,112 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/postmortems': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    /**
+     * Postmortems of the caller's teams, most recently updated first
+     * @description The administrator sees every postmortem. At most 200.
+     */
+    get: operations['listPostmortems']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/incidents/{incidentId}/postmortem': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        incidentId: string
+      }
+      cookie?: never
+    }
+    /**
+     * The incident's postmortem draft (team members)
+     * @description Created on the first incident change, or on this first read. The assistant keeps sections whose source is AI up to date in the background; the timeline section is built from the incident timeline without an LLM.
+     */
+    get: operations['getPostmortem']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/incidents/{incidentId}/postmortem/sections/{section}': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        incidentId: string
+        section: components['schemas']['PostmortemSectionKey']
+      }
+      cookie?: never
+    }
+    get?: never
+    /**
+     * Edit one section (team members)
+     * @description The section's source becomes HUMAN, so the assistant no longer overwrites it; the version goes up and collected approvals are cleared. `version` is the version the caller edited: 409 POSTMORTEM_VERSION_CONFLICT if this section changed since then; 409 POSTMORTEM_LOCKED once approved; 400 UNKNOWN_POSTMORTEM_SECTION, INVALID_POSTMORTEM_EDIT (at most 20000 characters, 50 follow-ups of 500 characters, owners must be team members).
+     */
+    put: operations['editPostmortemSection']
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/incidents/{incidentId}/postmortem/approvals': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        incidentId: string
+      }
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Approve the postmortem at a version (two-person rule)
+     * @description First an incident responder (a team member other than the owner who is the commander or acted on the incident timeline), then the team owner. The owner alone finalizes when the owner is the incident commander or the team has no other member (recorded as `soleApproverReason`). Once approved the postmortem is locked, a POSTMORTEM_APPROVED timeline entry is written and it is indexed for retrieval. 403 NOT_A_TEAM_MEMBER, NOT_AN_INCIDENT_RESPONDER, OWNER_APPROVAL_REQUIRED; 409 POSTMORTEM_VERSION_CONFLICT (not the current version), RESPONDER_APPROVAL_REQUIRED (the owner went first), DUPLICATE_APPROVER, POSTMORTEM_ALREADY_APPROVED.
+     */
+    post: operations['approvePostmortem']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/incidents/{incidentId}/postmortem.md': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        incidentId: string
+      }
+      cookie?: never
+    }
+    /** The postmortem as a Markdown file (team members) */
+    get: operations['exportPostmortemMarkdown']
+    put?: never
+    post?: never
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/teams': {
     parameters: {
       query?: never
@@ -1559,6 +1665,123 @@ export interface components {
       /** @description FAILED only, at most 20 KB. */
       output?: string | null
       note?: string | null
+    }
+    /** @enum {string} */
+    PostmortemStatus: 'DRAFT' | 'APPROVED'
+    /** @enum {string} */
+    PostmortemSectionKey:
+      | 'summary'
+      | 'customerImpact'
+      | 'detection'
+      | 'timeline'
+      | 'response'
+      | 'rootCause'
+      | 'resolution'
+      | 'followUps'
+    /** @enum {string} */
+    PostmortemSectionSource: 'AI' | 'HUMAN'
+    /** @enum {string} */
+    PostmortemApprovalStep: 'RESPONDER' | 'OWNER'
+    /** @enum {string} */
+    SoleApproverReason: 'COMMANDER_IS_OWNER' | 'NO_OTHER_MEMBER'
+    FollowUpItem: {
+      text: string
+      /** Format: uuid */
+      ownerId: string | null
+    }
+    PostmortemSection: {
+      key: components['schemas']['PostmortemSectionKey']
+      /** @description Display title, for example Root cause. */
+      title: string
+      /** @description Markdown; empty for followUps. */
+      content: string
+      /** @description Follow-up items; empty for other sections. */
+      items: components['schemas']['FollowUpItem'][]
+      source: components['schemas']['PostmortemSectionSource']
+      /** Format: date-time */
+      updatedAt: string
+    }
+    PostmortemApproval: {
+      /** Format: uuid */
+      userId: string
+      fullName: string | null
+      step: components['schemas']['PostmortemApprovalStep']
+      /** Format: int64 */
+      version: number
+      /** Format: date-time */
+      approvedAt: string
+    }
+    PostmortemApprovalStatus: {
+      /** @description The approval still needed; null once approved. */
+      nextStep: components['schemas']['PostmortemApprovalStep'] | null
+      /** @description Whether the caller may give the next approval at the current version. */
+      canApprove: boolean
+      /** @description Set when the owner's approval alone finalizes (or finalized) the postmortem. */
+      soleApproverReason: components['schemas']['SoleApproverReason'] | null
+      owner: components['schemas']['Person'] | null
+      /** @description Team members other than the owner who are the commander or acted on the incident. */
+      eligibleResponders: components['schemas']['Person'][]
+      /** @description Approvals collected for the current version, in order. */
+      approvals: components['schemas']['PostmortemApproval'][]
+    }
+    Postmortem: {
+      /** Format: uuid */
+      id: string
+      /** Format: uuid */
+      incidentId: string
+      /** Format: uuid */
+      teamId: string
+      /** @description For example INC-42: Checkout outage. */
+      title: string
+      status: components['schemas']['PostmortemStatus']
+      /**
+       * Format: int64
+       * @description Goes up on every content change (edits and regenerations); approvals are bound to it.
+       */
+      version: number
+      sections: components['schemas']['PostmortemSection'][]
+      approval: components['schemas']['PostmortemApprovalStatus']
+      /** Format: date-time */
+      createdAt: string
+      /** Format: date-time */
+      updatedAt: string
+      /** Format: date-time */
+      approvedAt: string | null
+      /**
+       * Format: date-time
+       * @description When the assistant last regenerated the AI sections.
+       */
+      generatedAt: string | null
+      /** @description True when the last regeneration could not use the LLM (AI sections were kept as they were). */
+      aiUnavailable: boolean
+    }
+    PostmortemSummary: {
+      /** Format: uuid */
+      id: string
+      /** Format: uuid */
+      incidentId: string
+      /** Format: uuid */
+      teamId: string
+      title: string
+      status: components['schemas']['PostmortemStatus']
+      /** Format: int64 */
+      version: number
+      /** Format: date-time */
+      updatedAt: string
+      /** Format: date-time */
+      approvedAt: string | null
+    }
+    EditPostmortemSectionRequest: {
+      /** Format: int64 */
+      version: number
+      /** @description Text of the section (ignored for followUps). */
+      content?: string | null
+      /** @description Follow-up items (only for followUps). */
+      items?: components['schemas']['FollowUpItem'][] | null
+    }
+    ApprovePostmortemRequest: {
+      /** Format: int64 */
+      version: number
     }
   }
   responses: {
@@ -3066,6 +3289,144 @@ export interface operations {
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
       409: components['responses']['Conflict']
+    }
+  }
+  listPostmortems: {
+    parameters: {
+      query?: {
+        teamId?: string
+        status?: components['schemas']['PostmortemStatus']
+      }
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Matching postmortems */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['PostmortemSummary'][]
+        }
+      }
+      400: components['responses']['BadRequest']
+      401: components['responses']['Unauthenticated']
+    }
+  }
+  getPostmortem: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        incidentId: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The postmortem */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Postmortem']
+        }
+      }
+      401: components['responses']['Unauthenticated']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+    }
+  }
+  editPostmortemSection: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        incidentId: string
+        section: components['schemas']['PostmortemSectionKey']
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['EditPostmortemSectionRequest']
+      }
+    }
+    responses: {
+      /** @description The postmortem */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Postmortem']
+        }
+      }
+      400: components['responses']['BadRequest']
+      401: components['responses']['Unauthenticated']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      409: components['responses']['Conflict']
+    }
+  }
+  approvePostmortem: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        incidentId: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ApprovePostmortemRequest']
+      }
+    }
+    responses: {
+      /** @description The postmortem */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['Postmortem']
+        }
+      }
+      400: components['responses']['BadRequest']
+      401: components['responses']['Unauthenticated']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      409: components['responses']['Conflict']
+    }
+  }
+  exportPostmortemMarkdown: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        incidentId: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Markdown document */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'text/markdown': string
+        }
+      }
+      401: components['responses']['Unauthenticated']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
     }
   }
   listTeams: {
