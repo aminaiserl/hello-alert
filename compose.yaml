@@ -1,3 +1,8 @@
+# Development database only:  docker compose up -d postgres
+# Full stack (UI and API on :8081):  docker compose up -d --build --wait
+# A fixed project name keeps one database volume for every checkout and worktree.
+name: helloalert
+
 services:
   postgres:
     image: pgvector/pgvector:pg17
@@ -12,6 +17,47 @@ services:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build: .
+    image: helloalert-api:local
+    environment:
+      DATABASE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-helloalert}
+      DATABASE_USERNAME: ${POSTGRES_USER:-helloalert}
+      DATABASE_PASSWORD: ${POSTGRES_PASSWORD:-helloalert}
+      HELLOALERT_ADMIN_USERNAME: ${HELLOALERT_ADMIN_USERNAME:-admin}
+      HELLOALERT_ADMIN_PASSWORD: ${HELLOALERT_ADMIN_PASSWORD:-admin}
+      # AI features stay off unless a provider is chosen explicitly (see docs/LOCAL_DEVELOPMENT.md).
+      HELLOALERT_LLM_PROVIDER: ${HELLOALERT_LLM_PROVIDER:-none}
+      HELLOALERT_LLM_EXTERNAL_DATA_SHARING_ACKNOWLEDGED: ${HELLOALERT_LLM_EXTERNAL_DATA_SHARING_ACKNOWLEDGED:-false}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+    # Not published: the browser reaches the API through the web service (/api), and port 8080
+    # stays free for `./gradlew bootRun`.
+    expose:
+      - "8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/actuator/health/readiness"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+  web:
+    build: frontend
+    image: helloalert-web:local
+    ports:
+      - "${WEB_PORT:-8081}:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
       interval: 5s
       timeout: 5s
       retries: 10

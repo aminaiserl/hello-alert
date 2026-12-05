@@ -1,0 +1,14 @@
+node_modules
+dist
+dist-ssr
+coverage
+playwright-report
+test-results
+blob-report
+.vite
+*.local
+*.log
+.env
+.env.*
+e2e/test-results
+e2e/playwright-report
