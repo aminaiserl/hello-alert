@@ -61,7 +61,7 @@ function userWithRole(role: SeedUser['role']): SeedUser {
 }
 
 test('an alert becomes an incident with a copilot step and an approved postmortem', async ({ browser }) => {
-  test.setTimeout(180_000)
+  test.setTimeout(300_000)
   const runId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
   const alertTitle = `Payments API returning 5xx errors (${runId})`
   const service = seed.services.find((s) => s.name === 'payments-api')!
@@ -129,12 +129,11 @@ test('an alert becomes an incident with a copilot step and an approved postmorte
 
   await test.step('the postmortem draft fills its timeline section in the background', async () => {
     const postmortem = responder.getByRole('region', { name: 'Postmortem' })
-    await expect(async () => {
-      await responder.reload()
-      await expect(postmortem.getByRole('region', { name: 'Timeline' }).getByText(stepSummary)).toBeVisible({
-        timeout: 2_000,
-      })
-    }).toPass({ timeout: 60_000, intervals: [1_000, 2_000, 3_000] })
+    // The panel refetches the draft every 10 s, so wait instead of reloading: on a loaded machine a reload's
+    // request chain (me → incident → postmortem) can take longer than any short per-attempt window.
+    await expect(postmortem.getByRole('region', { name: 'Timeline' }).getByText(stepSummary)).toBeVisible({
+      timeout: 90_000,
+    })
     await expect(postmortem.getByText(/^Draft · version \d+/)).toBeVisible()
   })
 
