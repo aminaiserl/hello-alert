@@ -17,13 +17,15 @@ import java.time.Duration
 class OpenAiModelsTest {
     private val stub = StubOpenAi()
     private val json = JsonMapper.builder().build()
+
+    // A generous timeout: only the timeout test depends on it, and it uses its own short one.
     private val properties =
         OpenAiProperties(
             apiKey = "sk-test-secret",
             baseUrl = stub.baseUrl,
             chatModel = "gpt-5-mini",
             embeddingModel = "text-embedding-3-small",
-            timeout = Duration.ofMillis(500),
+            timeout = Duration.ofSeconds(30),
             maxRetries = 2,
             retryBackoff = Duration.ZERO,
             embeddingBatchSize = 2,
@@ -113,12 +115,17 @@ class OpenAiModelsTest {
     }
 
     @Test
-    fun `a slow provider times out`() {
-        stub.reply(200, completion("late"), delay = Duration.ofSeconds(2))
-        stub.reply(200, completion("late"), delay = Duration.ofSeconds(2))
-        stub.reply(200, completion("late"), delay = Duration.ofSeconds(2))
+    fun `a provider that does not answer times out after the retries`() {
+        // The stub never answers these, so the outcome does not depend on how fast the machine is.
+        repeat(3) { stub.hang() }
+        val impatient = properties.copy(timeout = Duration.ofMillis(200))
+        val slowChat = OpenAiChatModel(OpenAiClient(impatient), impatient)
 
-        assertThrows<LlmUnavailable> { chat.complete(request) }
+        val error = assertThrows<LlmUnavailable> { slowChat.complete(request) }
+
+        assertEquals("LLM_UNAVAILABLE", error.code)
+        stub.awaitRequests(3)
+        assertEquals(3, stub.requests.size)
     }
 
     @Test
