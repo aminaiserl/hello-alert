@@ -38,7 +38,8 @@ describe('IncidentPostmortemPanel', () => {
     renderPanel()
 
     const rootCause = await screen.findByRole('region', { name: 'Root cause' })
-    expect(within(rootCause).getByText('Expired certificate')).toBeInTheDocument()
+    // Markdown is rendered by a lazily loaded component.
+    expect(await within(rootCause).findByText('Expired certificate')).toBeInTheDocument()
     expect(within(rootCause).getByText('Human')).toBeInTheDocument()
     const summary = screen.getByRole('region', { name: 'Summary' })
     expect(within(summary).getByText('AI')).toBeInTheDocument()
