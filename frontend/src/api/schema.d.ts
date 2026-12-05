@@ -1066,6 +1066,26 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/dev/seed': {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Create or return the demo data (administrator, dev profile only)
+     * @description Exists only when the API runs with the `dev` Spring profile; otherwise the path is 404. Idempotent: creates the demo team "Demo Payments" (an owner and two responders), a reporter outside the team, two services, on-call settings and a rotation with the first responder on call now (an override is added if the rotation has moved on), and two sample playbooks. Existing records are found by email, name or title and returned; the demo users' passwords are reset to the shared demo password. Development data only.
+     */
+    post: operations['seedDemoData']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/teams': {
     parameters: {
       query?: never
@@ -1782,6 +1802,50 @@ export interface components {
     ApprovePostmortemRequest: {
       /** Format: int64 */
       version: number
+    }
+    DevSeedResponse: {
+      team: {
+        /** Format: uuid */
+        id: string
+        name: string
+      }
+      /** @description The shared password of every demo user (development data only). */
+      password: string
+      users: {
+        /** Format: uuid */
+        id: string
+        /** Format: email */
+        email: string
+        fullName: string
+        /**
+         * @description REPORTER is not a member of the demo team.
+         * @enum {string}
+         */
+        role: 'OWNER' | 'RESPONDER' | 'REPORTER'
+      }[]
+      services: {
+        /** Format: uuid */
+        id: string
+        name: string
+      }[]
+      playbooks: {
+        /** Format: uuid */
+        id: string
+        title: string
+        serviceIds: string[]
+      }[]
+      /** @description The demo responder who is on call now. */
+      onCall: {
+        /** Format: uuid */
+        userId: string
+        /** Format: email */
+        email: string
+        fullName: string
+        /** Format: date-time */
+        endsAt: string
+        /** @enum {string} */
+        source: 'ROTATION' | 'OVERRIDE'
+      }
     }
   }
   responses: {
@@ -3427,6 +3491,37 @@ export interface operations {
       401: components['responses']['Unauthenticated']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
+    }
+  }
+  seedDemoData: {
+    parameters: {
+      query?: never
+      header?: never
+      path?: never
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The demo data */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['DevSeedResponse']
+        }
+      }
+      401: components['responses']['Unauthenticated']
+      403: components['responses']['Forbidden']
+      /** @description Not running with the `dev` profile */
+      404: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['ApiError']
+        }
+      }
     }
   }
   listTeams: {

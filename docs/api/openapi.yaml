@@ -1856,6 +1856,37 @@ paths:
   #
   #
 
+  # >>> paths: devseed — add devseed paths directly below this line
+  /api/v1/dev/seed:
+    post:
+      operationId: seedDemoData
+      summary: Create or return the demo data (administrator, dev profile only)
+      description: >-
+        Exists only when the API runs with the `dev` Spring profile; otherwise the path is 404. Idempotent: creates
+        the demo team "Demo Payments" (an owner and two responders), a reporter outside the team, two services, on-call
+        settings and a rotation with the first responder on call now (an override is added if the rotation has moved
+        on), and two sample playbooks. Existing records are found by email, name or title and returned; the demo
+        users' passwords are reset to the shared demo password. Development data only.
+      tags: [dev]
+      security:
+        - basicAuth: []
+      responses:
+        '200':
+          description: The demo data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DevSeedResponse'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Not running with the `dev` profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
   /api/v1/teams:
     get:
       operationId: listTeams
@@ -3260,6 +3291,87 @@ components:
         version:
           type: integer
           format: int64
+    # >>> schemas: devseed — add devseed schemas directly below this line
+    DevSeedResponse:
+      type: object
+      required: [team, password, users, services, playbooks, onCall]
+      properties:
+        team:
+          type: object
+          required: [id, name]
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+        password:
+          type: string
+          description: The shared password of every demo user (development data only).
+        users:
+          type: array
+          items:
+            type: object
+            required: [id, email, fullName, role]
+            properties:
+              id:
+                type: string
+                format: uuid
+              email:
+                type: string
+                format: email
+              fullName:
+                type: string
+              role:
+                type: string
+                enum: [OWNER, RESPONDER, REPORTER]
+                description: REPORTER is not a member of the demo team.
+        services:
+          type: array
+          items:
+            type: object
+            required: [id, name]
+            properties:
+              id:
+                type: string
+                format: uuid
+              name:
+                type: string
+        playbooks:
+          type: array
+          items:
+            type: object
+            required: [id, title, serviceIds]
+            properties:
+              id:
+                type: string
+                format: uuid
+              title:
+                type: string
+              serviceIds:
+                type: array
+                items:
+                  type: string
+                  format: uuid
+        onCall:
+          type: object
+          required: [userId, email, fullName, endsAt, source]
+          description: The demo responder who is on call now.
+          properties:
+            userId:
+              type: string
+              format: uuid
+            email:
+              type: string
+              format: email
+            fullName:
+              type: string
+            endsAt:
+              type: string
+              format: date-time
+            source:
+              type: string
+              enum: [ROTATION, OVERRIDE]
     #
     #
     #
