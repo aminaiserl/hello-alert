@@ -1559,6 +1559,114 @@ paths:
   #
   #
   # >>> paths: copilot — add copilot paths directly below this line
+  /api/v1/incidents/{incidentId}/copilot/suggestions:
+    parameters:
+      - name: incidentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: suggestCopilotSteps
+      summary: Suggest next playbook steps for the incident (team members)
+      description: >-
+        Retrieves the team's playbook sections (and approved postmortems) matching the incident and its alerts, and asks
+        the AI model to choose up to 5 steps. Every step is checked on the server: its playbook must be an active playbook
+        of the incident's team, its section and command must exist there, and the command is the stored template with only
+        safe placeholder values substituted (`^[A-Za-z0-9._:/@=,+-]{1,200}$`, not starting with `-`); other placeholders
+        stay visible and are listed in `unfilledPlaceholders`. Without a usable model answer the response has
+        `mode: FALLBACK`, a `fallbackReason` and the top retrieved sections' commands at LOW confidence. Earlier step
+        outcomes are passed to the model. 409 INCIDENT_CLOSED for a closed incident.
+      tags: [copilot]
+      security:
+        - basicAuth: []
+      responses:
+        '201':
+          description: The stored suggestion set
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CopilotSuggestionSet'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    get:
+      operationId: listCopilotSuggestions
+      summary: Earlier suggestion sets with step outcomes, newest first (team members)
+      description: At most 20 sets.
+      tags: [copilot]
+      security:
+        - basicAuth: []
+      responses:
+        '200':
+          description: Suggestion history
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CopilotSuggestionSet'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/incidents/{incidentId}/copilot/steps/{stepId}/outcome:
+    parameters:
+      - name: incidentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: stepId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: recordCopilotStepOutcome
+      summary: Record that a step ran, failed or was skipped (team members)
+      description: >-
+        Appends a COPILOT_STEP_RAN / COPILOT_STEP_FAILED / COPILOT_STEP_SKIPPED timeline entry whose `details` hold
+        suggestionSetId, stepId, playbookId, playbookTitle, sectionId, sectionHeading, commandId, command, note and
+        hasOutput (the output itself stays with the step). 400 INVALID_STEP_OUTCOME for output on a non-FAILED step,
+        output over 20 KB or a note over 2000 characters; 404 COPILOT_STEP_NOT_FOUND; 409 STEP_OUTCOME_ALREADY_RECORDED
+        or INCIDENT_CLOSED.
+      tags: [copilot]
+      security:
+        - basicAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecordCopilotOutcomeRequest'
+      responses:
+        '200':
+          description: The step with its outcome
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CopilotStep'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   #
   #
   #
@@ -2644,6 +2752,140 @@ components:
     #
     #
     # >>> schemas: copilot — add copilot schemas directly below this line
+    CopilotSuggestionMode:
+      type: string
+      enum: [AI, FALLBACK]
+    CopilotFallbackReason:
+      type: string
+      enum: [LLM_UNAVAILABLE, INVALID_MODEL_OUTPUT, NO_VALID_STEPS, NO_MATCHING_PLAYBOOKS]
+    CopilotConfidence:
+      type: string
+      enum: [LOW, MEDIUM, HIGH]
+    CopilotStepOutcome:
+      type: string
+      enum: [RAN, FAILED, SKIPPED]
+    CopilotSuggestionSet:
+      type: object
+      required: [id, incidentId, mode, fallbackReason, notice, modelId, createdBy, createdAt, steps]
+      properties:
+        id:
+          type: string
+          format: uuid
+        incidentId:
+          type: string
+          format: uuid
+        mode:
+          $ref: '#/components/schemas/CopilotSuggestionMode'
+        fallbackReason:
+          oneOf:
+            - $ref: '#/components/schemas/CopilotFallbackReason'
+            - type: 'null'
+        notice:
+          type: [string, 'null']
+          description: Explains a fallback set.
+        modelId:
+          type: [string, 'null']
+        createdBy:
+          $ref: '#/components/schemas/Person'
+        createdAt:
+          type: string
+          format: date-time
+        steps:
+          type: array
+          items:
+            $ref: '#/components/schemas/CopilotStep'
+    CopilotStep:
+      type: object
+      required:
+        - id
+        - position
+        - playbookId
+        - playbookTitle
+        - sectionId
+        - sectionHeading
+        - commandId
+        - language
+        - command
+        - placeholderValues
+        - unfilledPlaceholders
+        - rationale
+        - confidence
+        - expectedOutcome
+        - unknowns
+        - outcome
+      properties:
+        id:
+          type: string
+          format: uuid
+        position:
+          type: integer
+        playbookId:
+          type: string
+          format: uuid
+        playbookTitle:
+          type: string
+        sectionId:
+          type: string
+          description: Link with `/playbooks/{playbookId}#{sectionId}`.
+        sectionHeading:
+          type: string
+        commandId:
+          type: [string, 'null']
+        language:
+          type: [string, 'null']
+        command:
+          type: [string, 'null']
+          description: The playbook template with only safe placeholder values substituted. Null for a section-only step.
+        placeholderValues:
+          type: object
+          additionalProperties:
+            type: string
+        unfilledPlaceholders:
+          type: array
+          items:
+            type: string
+          description: Placeholder names still visible in `command` (as `<name>`, `{{name}}` or `${NAME}`).
+        rationale:
+          type: string
+        confidence:
+          $ref: '#/components/schemas/CopilotConfidence'
+        expectedOutcome:
+          type: [string, 'null']
+        unknowns:
+          type: array
+          items:
+            type: string
+        outcome:
+          oneOf:
+            - $ref: '#/components/schemas/CopilotOutcome'
+            - type: 'null'
+    CopilotOutcome:
+      type: object
+      required: [outcome, note, output, recordedBy, recordedAt]
+      properties:
+        outcome:
+          $ref: '#/components/schemas/CopilotStepOutcome'
+        note:
+          type: [string, 'null']
+        output:
+          type: [string, 'null']
+        recordedBy:
+          $ref: '#/components/schemas/Person'
+        recordedAt:
+          type: string
+          format: date-time
+    RecordCopilotOutcomeRequest:
+      type: object
+      required: [outcome]
+      properties:
+        outcome:
+          $ref: '#/components/schemas/CopilotStepOutcome'
+        output:
+          type: [string, 'null']
+          description: FAILED only, at most 20 KB.
+        note:
+          type: [string, 'null']
+          maxLength: 2000
     #
     #
     #

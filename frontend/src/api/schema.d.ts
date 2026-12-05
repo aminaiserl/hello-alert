@@ -911,6 +911,55 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  '/api/v1/incidents/{incidentId}/copilot/suggestions': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        incidentId: string
+      }
+      cookie?: never
+    }
+    /**
+     * Earlier suggestion sets with step outcomes, newest first (team members)
+     * @description At most 20 sets.
+     */
+    get: operations['listCopilotSuggestions']
+    put?: never
+    /**
+     * Suggest next playbook steps for the incident (team members)
+     * @description Retrieves the team's playbook sections (and approved postmortems) matching the incident and its alerts, and asks the AI model to choose up to 5 steps. Every step is checked on the server: its playbook must be an active playbook of the incident's team, its section and command must exist there, and the command is the stored template with only safe placeholder values substituted (`^[A-Za-z0-9._:/@=,+-]{1,200}$`, not starting with `-`); other placeholders stay visible and are listed in `unfilledPlaceholders`. Without a usable model answer the response has `mode: FALLBACK`, a `fallbackReason` and the top retrieved sections' commands at LOW confidence. Earlier step outcomes are passed to the model. 409 INCIDENT_CLOSED for a closed incident.
+     */
+    post: operations['suggestCopilotSteps']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
+  '/api/v1/incidents/{incidentId}/copilot/steps/{stepId}/outcome': {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        incidentId: string
+        stepId: string
+      }
+      cookie?: never
+    }
+    get?: never
+    put?: never
+    /**
+     * Record that a step ran, failed or was skipped (team members)
+     * @description Appends a COPILOT_STEP_RAN / COPILOT_STEP_FAILED / COPILOT_STEP_SKIPPED timeline entry whose `details` hold suggestionSetId, stepId, playbookId, playbookTitle, sectionId, sectionHeading, commandId, command, note and hasOutput (the output itself stays with the step). 400 INVALID_STEP_OUTCOME for output on a non-FAILED step, output over 20 KB or a note over 2000 characters; 404 COPILOT_STEP_NOT_FOUND; 409 STEP_OUTCOME_ALREADY_RECORDED or INCIDENT_CLOSED.
+     */
+    post: operations['recordCopilotStepOutcome']
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   '/api/v1/teams': {
     parameters: {
       query?: never
@@ -1447,6 +1496,69 @@ export interface components {
       }
       /** Format: date-time */
       occurredAt: string
+    }
+    /** @enum {string} */
+    CopilotSuggestionMode: 'AI' | 'FALLBACK'
+    /** @enum {string} */
+    CopilotFallbackReason:
+      'LLM_UNAVAILABLE' | 'INVALID_MODEL_OUTPUT' | 'NO_VALID_STEPS' | 'NO_MATCHING_PLAYBOOKS'
+    /** @enum {string} */
+    CopilotConfidence: 'LOW' | 'MEDIUM' | 'HIGH'
+    /** @enum {string} */
+    CopilotStepOutcome: 'RAN' | 'FAILED' | 'SKIPPED'
+    CopilotSuggestionSet: {
+      /** Format: uuid */
+      id: string
+      /** Format: uuid */
+      incidentId: string
+      mode: components['schemas']['CopilotSuggestionMode']
+      fallbackReason: components['schemas']['CopilotFallbackReason'] | null
+      /** @description Explains a fallback set. */
+      notice: string | null
+      modelId: string | null
+      createdBy: components['schemas']['Person']
+      /** Format: date-time */
+      createdAt: string
+      steps: components['schemas']['CopilotStep'][]
+    }
+    CopilotStep: {
+      /** Format: uuid */
+      id: string
+      position: number
+      /** Format: uuid */
+      playbookId: string
+      playbookTitle: string
+      /** @description Link with `/playbooks/{playbookId}#{sectionId}`. */
+      sectionId: string
+      sectionHeading: string
+      commandId: string | null
+      language: string | null
+      /** @description The playbook template with only safe placeholder values substituted. Null for a section-only step. */
+      command: string | null
+      placeholderValues: {
+        [key: string]: string
+      }
+      /** @description Placeholder names still visible in `command` (as `<name>`, `{{name}}` or `${NAME}`). */
+      unfilledPlaceholders: string[]
+      rationale: string
+      confidence: components['schemas']['CopilotConfidence']
+      expectedOutcome: string | null
+      unknowns: string[]
+      outcome: components['schemas']['CopilotOutcome'] | null
+    }
+    CopilotOutcome: {
+      outcome: components['schemas']['CopilotStepOutcome']
+      note: string | null
+      output: string | null
+      recordedBy: components['schemas']['Person']
+      /** Format: date-time */
+      recordedAt: string
+    }
+    RecordCopilotOutcomeRequest: {
+      outcome: components['schemas']['CopilotStepOutcome']
+      /** @description FAILED only, at most 20 KB. */
+      output?: string | null
+      note?: string | null
     }
   }
   responses: {
@@ -2871,6 +2983,89 @@ export interface operations {
       401: components['responses']['Unauthenticated']
       403: components['responses']['Forbidden']
       404: components['responses']['NotFound']
+    }
+  }
+  listCopilotSuggestions: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        incidentId: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description Suggestion history */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['CopilotSuggestionSet'][]
+        }
+      }
+      401: components['responses']['Unauthenticated']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+    }
+  }
+  suggestCopilotSteps: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        incidentId: string
+      }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      /** @description The stored suggestion set */
+      201: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['CopilotSuggestionSet']
+        }
+      }
+      401: components['responses']['Unauthenticated']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      409: components['responses']['Conflict']
+    }
+  }
+  recordCopilotStepOutcome: {
+    parameters: {
+      query?: never
+      header?: never
+      path: {
+        incidentId: string
+        stepId: string
+      }
+      cookie?: never
+    }
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RecordCopilotOutcomeRequest']
+      }
+    }
+    responses: {
+      /** @description The step with its outcome */
+      200: {
+        headers: {
+          [name: string]: unknown
+        }
+        content: {
+          'application/json': components['schemas']['CopilotStep']
+        }
+      }
+      400: components['responses']['BadRequest']
+      401: components['responses']['Unauthenticated']
+      403: components['responses']['Forbidden']
+      404: components['responses']['NotFound']
+      409: components['responses']['Conflict']
     }
   }
   listTeams: {
