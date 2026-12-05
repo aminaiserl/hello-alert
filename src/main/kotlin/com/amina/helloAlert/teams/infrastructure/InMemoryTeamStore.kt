@@ -34,6 +34,12 @@ class InMemoryTeamStore(
     override fun listAll(): List<TeamSummary> =
         synchronized(this) { teams.keys.mapNotNull(::find).sortedBy { it.name.lowercase(Locale.ROOT) } }
 
+    override fun listForMember(userId: UUID): List<TeamSummary> =
+        synchronized(this) {
+            val memberOf = access.teamsOf(userId).map { it.teamId }.toSet()
+            listAll().filter { it.id in memberOf }
+        }
+
     override fun find(teamId: UUID): TeamSummary? =
         synchronized(this) {
             val info = teams[teamId] ?: return null

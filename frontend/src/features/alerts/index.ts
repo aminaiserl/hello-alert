@@ -1,16 +1,17 @@
 import { Siren } from 'lucide-react'
-import { createElement } from 'react'
 import type { FeatureModule } from '@/app/feature'
-import { AlertDetailPage } from './AlertDetailPage'
-import { AlertsPage } from './AlertsPage'
+import { lazyRoute } from '@/app/lazy'
 
 export { SeverityBadge, StatusBadge } from './SeverityBadge'
 
 /** Owned by the `alerts` module. Add routes and nav items here only. */
 export const alertsFeature: FeatureModule = {
   routes: [
-    { path: '/alerts', element: createElement(AlertsPage) },
-    { path: '/alerts/:alertId', element: createElement(AlertDetailPage) },
+    { path: '/alerts', element: lazyRoute(() => import('./AlertsPage').then((m) => m.AlertsPage)) },
+    {
+      path: '/alerts/:alertId',
+      element: lazyRoute(() => import('./AlertDetailPage').then((m) => m.AlertDetailPage)),
+    },
   ],
   nav: [{ to: '/alerts', label: 'Alerts', icon: Siren, order: 0 }],
 }

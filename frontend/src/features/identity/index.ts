@@ -1,16 +1,16 @@
 import { UserCog, Users } from 'lucide-react'
-import { createElement } from 'react'
 import type { FeatureModule } from '@/app/feature'
-import { TeamDetailPage } from './TeamDetailPage'
-import { TeamsPage } from './TeamsPage'
-import { UsersPage } from './UsersPage'
+import { lazyRoute } from '@/app/lazy'
 
 /** Owned by the `identity` module. Add routes and nav items here only. */
 export const identityFeature: FeatureModule = {
   routes: [
-    { path: '/teams', element: createElement(TeamsPage) },
-    { path: '/teams/:teamId', element: createElement(TeamDetailPage) },
-    { path: '/admin/users', element: createElement(UsersPage) },
+    { path: '/teams', element: lazyRoute(() => import('./TeamsPage').then((m) => m.TeamsPage)) },
+    {
+      path: '/teams/:teamId',
+      element: lazyRoute(() => import('./TeamDetailPage').then((m) => m.TeamDetailPage)),
+    },
+    { path: '/admin/users', element: lazyRoute(() => import('./UsersPage').then((m) => m.UsersPage)) },
   ],
   nav: [
     { to: '/teams', label: 'Teams', icon: Users, order: 10 },

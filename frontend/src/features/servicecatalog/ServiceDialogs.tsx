@@ -72,7 +72,8 @@ function ServiceForm({
   const [name, setName] = useState(service?.name ?? '')
   const [description, setDescription] = useState(service?.description ?? '')
   const [runbookUrl, setRunbookUrl] = useState(service?.runbookUrl ?? '')
-  const [teamId, setTeamId] = useState(teams[0]?.teamId ?? '')
+  const [pickedTeamId, setTeamId] = useState('')
+  const teamId = teams.some((t) => t.teamId === pickedTeamId) ? pickedTeamId : (teams[0]?.teamId ?? '')
   const create = useCreateService()
   const update = useUpdateService()
   const mutation = service ? update : create
@@ -238,7 +239,8 @@ function ReassignForm({
   teams: TeamOption[]
   onDone: () => void
 }) {
-  const [teamId, setTeamId] = useState(teams[0]?.teamId ?? '')
+  const [pickedTeamId, setTeamId] = useState('')
+  const teamId = teams.some((t) => t.teamId === pickedTeamId) ? pickedTeamId : (teams[0]?.teamId ?? '')
   const reassign = useReassignService()
 
   async function submit(event: FormEvent) {

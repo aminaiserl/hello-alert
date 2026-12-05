@@ -192,7 +192,7 @@ class JooqAlertStore(
     }
 }
 
-/** PostgreSQL [EscalationQueue]: rows are claimed with `FOR UPDATE SKIP LOCKED`, so several instances can poll. */
+/** PostgreSQL [EscalationQueue]: a step is claimed with `FOR UPDATE SKIP LOCKED`, so several instances can poll. */
 @Repository
 class JooqEscalationQueue(
     private val dsl: DSLContext,
@@ -211,24 +211,34 @@ class JooqEscalationQueue(
     override fun cancel(alertId: UUID): Int = dsl.execute("DELETE FROM alert_escalation_steps WHERE alert_id = ?", alertId)
 
     override fun pending(alertId: UUID): List<EscalationStep> =
-        dsl.fetch("$SELECT_STEP WHERE alert_id = ? ORDER BY due_at, id", alertId).map(::toStep)
+        dsl.fetch("$SELECT_STEP WHERE alert_id = ? AND failed_at IS NULL ORDER BY due_at, id", alertId).map(::toStep)
 
-    override fun processDue(
-        now: Instant,
-        limit: Int,
-        handle: (EscalationStep) -> Unit,
-    ): Int =
-        dsl.transactionResult { _ ->
-            val due =
-                dsl
-                    .fetch("$SELECT_STEP WHERE due_at <= ? ORDER BY due_at, id LIMIT ? FOR UPDATE SKIP LOCKED", Timestamp.from(now), limit)
-                    .map(::toStep)
-            due.forEach {
-                handle(it)
-                dsl.execute("DELETE FROM alert_escalation_steps WHERE id = ?", it.id)
-            }
-            due.size
+    override fun claimNextDue(now: Instant): EscalationStep? =
+        dsl
+            .fetch(
+                "$SELECT_STEP WHERE failed_at IS NULL AND due_at <= ? ORDER BY due_at, id LIMIT 1 FOR UPDATE SKIP LOCKED",
+                Timestamp.from(now),
+            ).map(::toStep)
+            .firstOrNull()
+
+    override fun remove(stepId: UUID) {
+        dsl.execute("DELETE FROM alert_escalation_steps WHERE id = ?", stepId)
+    }
+
+    override fun recordFailure(
+        stepId: UUID,
+        retryAt: Instant?,
+    ) {
+        if (retryAt == null) {
+            dsl.execute("UPDATE alert_escalation_steps SET attempts = attempts + 1, failed_at = now() WHERE id = ?", stepId)
+        } else {
+            dsl.execute(
+                "UPDATE alert_escalation_steps SET attempts = attempts + 1, due_at = ? WHERE id = ?",
+                Timestamp.from(retryAt),
+                stepId,
+            )
         }
+    }
 
     private fun toStep(record: Record) =
         EscalationStep(
@@ -237,10 +247,11 @@ class JooqEscalationQueue(
             kind = RoutingStep.valueOf(record.get("kind", String::class.java)),
             targetUserId = record.get("target_user_id", UUID::class.java),
             dueAt = record.instant("due_at")!!,
+            attempts = record.get("attempts", Int::class.java),
         )
 
     private companion object {
-        const val SELECT_STEP = "SELECT id, alert_id, kind, target_user_id, due_at FROM alert_escalation_steps"
+        const val SELECT_STEP = "SELECT id, alert_id, kind, target_user_id, due_at, attempts FROM alert_escalation_steps"
     }
 }
 

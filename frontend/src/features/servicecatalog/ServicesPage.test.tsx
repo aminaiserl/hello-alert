@@ -20,6 +20,20 @@ const responderMe = {
   teams: [{ teamId: paymentsTeamId, teamName: 'Payments', role: 'RESPONDER' }],
 }
 
+const billing = team('10000000-0000-0000-0000-000000000003', 'Billing')
+
+function team(id: string, name: string) {
+  return {
+    id,
+    name,
+    description: null,
+    createdAt: '2026-11-01T00:00:00Z',
+    owner: null,
+    memberCount: 1,
+    myRole: null,
+  }
+}
+
 function rowOf(name: string) {
   return screen.getByRole('row', { name: new RegExp(name) })
 }
@@ -194,6 +208,7 @@ describe('ServicesPage', () => {
     const { requests } = mockApi({
       'GET /api/v1/me': { body: adminMe },
       'GET /api/v1/services': { body: allServices },
+      'GET /api/v1/teams': { body: [team(paymentsTeamId, 'Payments'), team(searchTeamId, 'Search')] },
       [`POST /api/v1/services/${crawler.id}/reassign`]: {
         body: { ...crawler, teamId: paymentsTeamId, teamName: 'Payments' },
       },
@@ -210,6 +225,44 @@ describe('ServicesPage', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     const post = requests.find((r) => r.url.endsWith('/reassign'))!
     expect(await post.json()).toEqual({ teamId: paymentsTeamId })
+  })
+
+  it('offers the administrator every team, also those without services', async () => {
+    mockApi({
+      'GET /api/v1/me': { body: { ...adminMe, teams: [] } },
+      'GET /api/v1/services': { body: [crawler] },
+      'GET /api/v1/teams': {
+        body: [team(paymentsTeamId, 'Payments'), team(searchTeamId, 'Search'), billing],
+      },
+    })
+    renderApp('/services', { signedIn: true })
+
+    await waitFor(() =>
+      expect(
+        within(screen.getByLabelText('Team'))
+          .getAllByRole('option')
+          .map((o) => o.textContent),
+      ).toEqual(['All teams', 'Billing', 'Payments', 'Search']),
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'New service' }))
+    const create = await screen.findByRole('dialog')
+    await waitFor(() =>
+      expect(
+        within(within(create).getByLabelText('Team'))
+          .getAllByRole('option')
+          .map((o) => o.textContent),
+      ).toEqual(['Billing', 'Payments', 'Search']),
+    )
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+    await userEvent.click(within(rowOf('Crawler')).getByRole('button', { name: 'Reassign Crawler' }))
+    const reassign = await screen.findByRole('dialog')
+    expect(
+      within(within(reassign).getByLabelText('New owning team'))
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual(['Billing', 'Payments'])
   })
 
   it('does not offer reassignment to team owners', async () => {

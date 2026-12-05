@@ -11,6 +11,16 @@ export interface ServiceFilters {
 export const serviceKeys = {
   all: ['servicecatalog'] as const,
   list: (filters: ServiceFilters) => ['servicecatalog', 'list', filters] as const,
+  teams: ['servicecatalog', 'teams'] as const,
+}
+
+/** Every team (for the administrator; other users get only their own teams). */
+export function useTeams(enabled: boolean) {
+  return useQuery({
+    queryKey: serviceKeys.teams,
+    queryFn: () => unwrap(api.GET('/api/v1/teams')),
+    enabled,
+  })
 }
 
 /** Active services ordered by name; filters are applied by the backend. */

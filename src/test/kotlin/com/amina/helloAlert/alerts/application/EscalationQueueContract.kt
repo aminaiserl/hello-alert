@@ -3,6 +3,7 @@ package com.amina.helloAlert.alerts.application
 import com.amina.helloAlert.alerts.domain.RoutingStep
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import java.time.Instant
@@ -46,33 +47,52 @@ abstract class EscalationQueueContract {
     }
 
     @Test
-    fun `hands due steps to the handler in due order, at most limit, and removes them`() {
+    fun `claims due steps earliest first until they are removed`() {
         val (a, b) = givenAlert() to givenAlert()
         val second = step(a, at.plusSeconds(10))
         val first = step(b, at.plusSeconds(5))
-        val third = step(b, at.plusSeconds(20))
         val notDue = step(a, at.plusSeconds(3600))
-        listOf(second, first, third, notDue).forEach(queue::schedule)
-        val handled = mutableListOf<EscalationStep>()
+        listOf(second, first, notDue).forEach(queue::schedule)
+        val now = at.plusSeconds(60)
 
-        assertEquals(2, queue.processDue(at.plusSeconds(60), 2) { handled += it })
-        assertEquals(1, queue.processDue(at.plusSeconds(60), 10) { handled += it })
-        assertEquals(0, queue.processDue(at.plusSeconds(60), 10) { handled += it })
+        assertEquals(first, queue.claimNextDue(now))
+        queue.remove(first.id)
+        assertEquals(second, queue.claimNextDue(now))
+        queue.remove(second.id)
+        assertNull(queue.claimNextDue(now))
 
-        assertEquals(listOf(first, second, third), handled)
         assertEquals(listOf(notDue), queue.pending(a))
         assertEquals(emptyList<EscalationStep>(), queue.pending(b))
     }
 
     @Test
-    fun `steps scheduled by the handler wait for the next round`() {
+    fun `a failed attempt is counted and the step waits until its retry time`() {
         val alert = givenAlert()
-        queue.schedule(step(alert, at))
-        val next = step(alert, at, RoutingStep.OWNER)
+        val step = step(alert, at)
+        queue.schedule(step)
+        val retryAt = at.plusSeconds(120)
 
-        assertEquals(1, queue.processDue(at, 10) { queue.schedule(next) })
+        queue.recordFailure(step.id, retryAt)
 
-        assertEquals(listOf(next), queue.pending(alert))
+        val retried = step.copy(dueAt = retryAt, attempts = 1)
+        assertEquals(listOf(retried), queue.pending(alert))
+        assertNull(queue.claimNextDue(retryAt.minusSeconds(1)))
+        assertEquals(retried, queue.claimNextDue(retryAt))
+        queue.recordFailure(step.id, retryAt.plusSeconds(60))
+        assertEquals(2, queue.pending(alert).single().attempts)
+    }
+
+    @Test
+    fun `a step given up on is neither due nor pending, and cancelling removes it`() {
+        val alert = givenAlert()
+        val step = step(alert, at)
+        queue.schedule(step)
+
+        queue.recordFailure(step.id, null)
+
+        assertNull(queue.claimNextDue(at.plusSeconds(3600)))
+        assertEquals(emptyList<EscalationStep>(), queue.pending(alert))
+        assertEquals(1, queue.cancel(alert))
     }
 
     @Test

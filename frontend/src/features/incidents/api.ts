@@ -17,6 +17,7 @@ export const incidentKeys = {
   forAlert: (alertId: string) => ['incidents', 'forAlert', alertId] as const,
   detail: (incidentId: string) => ['incidents', 'detail', incidentId] as const,
   timeline: (incidentId: string) => ['incidents', 'timeline', incidentId] as const,
+  members: (teamId: string) => ['incidents', 'members', teamId] as const,
 }
 
 export const INCIDENT_STATUS_LABELS: Record<IncidentStatus, string> = {
@@ -89,6 +90,16 @@ export function useTimeline(incidentId: string) {
   })
 }
 
+/** Members of the incident's team, to pick a commander from. */
+export function useTeamMembers(teamId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: incidentKeys.members(teamId),
+    queryFn: async () =>
+      (await unwrap(api.GET('/api/v1/teams/{teamId}', { params: { path: { teamId } } }))).members,
+    enabled,
+  })
+}
+
 /** Incident changes also change alerts (closing, linking), so both caches are refreshed. */
 function useIncidentMutation<TVariables, TResult>(mutationFn: (variables: TVariables) => Promise<TResult>) {
   const queryClient = useQueryClient()
@@ -150,6 +161,17 @@ export function useChangeIncidentSeverity() {
           body: { severity, reason },
         }),
       ),
+  )
+}
+
+export function useAssignCommander() {
+  return useIncidentMutation(({ incidentId, userId }: { incidentId: string; userId: string }) =>
+    unwrap(
+      api.PUT('/api/v1/incidents/{incidentId}/commander', {
+        params: { path: { incidentId } },
+        body: { userId },
+      }),
+    ),
   )
 }
 
