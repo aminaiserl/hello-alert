@@ -1563,6 +1563,187 @@ paths:
   #
   #
   # >>> paths: postmortem — add postmortem paths directly below this line
+  /api/v1/postmortems:
+    get:
+      operationId: listPostmortems
+      summary: Postmortems of the caller's teams, most recently updated first
+      description: The administrator sees every postmortem. At most 200.
+      tags: [postmortem]
+      security:
+        - basicAuth: []
+      parameters:
+        - name: teamId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/PostmortemStatus'
+      responses:
+        '200':
+          description: Matching postmortems
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PostmortemSummary'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+  /api/v1/incidents/{incidentId}/postmortem:
+    parameters:
+      - name: incidentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getPostmortem
+      summary: The incident's postmortem draft (team members)
+      description: >-
+        Created on the first incident change, or on this first read. The assistant keeps sections whose source is
+        AI up to date in the background; the timeline section is built from the incident timeline without an LLM.
+      tags: [postmortem]
+      security:
+        - basicAuth: []
+      responses:
+        '200':
+          description: The postmortem
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Postmortem'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/incidents/{incidentId}/postmortem/sections/{section}:
+    parameters:
+      - name: incidentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: section
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/PostmortemSectionKey'
+    put:
+      operationId: editPostmortemSection
+      summary: Edit one section (team members)
+      description: >-
+        The section's source becomes HUMAN, so the assistant no longer overwrites it; the version goes up and
+        collected approvals are cleared. `version` is the version the caller edited: 409 POSTMORTEM_VERSION_CONFLICT
+        if this section changed since then; 409 POSTMORTEM_LOCKED once approved; 400 UNKNOWN_POSTMORTEM_SECTION,
+        INVALID_POSTMORTEM_EDIT (at most 20000 characters, 50 follow-ups of 500 characters, owners must be team members).
+      tags: [postmortem]
+      security:
+        - basicAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EditPostmortemSectionRequest'
+      responses:
+        '200':
+          description: The postmortem
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Postmortem'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/v1/incidents/{incidentId}/postmortem/approvals:
+    parameters:
+      - name: incidentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: approvePostmortem
+      summary: Approve the postmortem at a version (two-person rule)
+      description: >-
+        First an incident responder (a team member other than the owner who is the commander or acted on the
+        incident timeline), then the team owner. The owner alone finalizes when the owner is the incident commander
+        or the team has no other member (recorded as `soleApproverReason`). Once approved the postmortem is locked,
+        a POSTMORTEM_APPROVED timeline entry is written and it is indexed for retrieval. 403 NOT_A_TEAM_MEMBER,
+        NOT_AN_INCIDENT_RESPONDER, OWNER_APPROVAL_REQUIRED; 409 POSTMORTEM_VERSION_CONFLICT (not the current
+        version), RESPONDER_APPROVAL_REQUIRED (the owner went first), DUPLICATE_APPROVER, POSTMORTEM_ALREADY_APPROVED.
+      tags: [postmortem]
+      security:
+        - basicAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApprovePostmortemRequest'
+      responses:
+        '200':
+          description: The postmortem
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Postmortem'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /api/v1/incidents/{incidentId}/postmortem.md:
+    parameters:
+      - name: incidentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: exportPostmortemMarkdown
+      summary: The postmortem as a Markdown file (team members)
+      tags: [postmortem]
+      security:
+        - basicAuth: []
+      responses:
+        '200':
+          description: Markdown document
+          content:
+            text/markdown:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   #
   #
   #
@@ -2648,6 +2829,195 @@ components:
     #
     #
     # >>> schemas: postmortem — add postmortem schemas directly below this line
+    PostmortemStatus:
+      type: string
+      enum: [DRAFT, APPROVED]
+    PostmortemSectionKey:
+      type: string
+      enum: [summary, customerImpact, detection, timeline, response, rootCause, resolution, followUps]
+    PostmortemSectionSource:
+      type: string
+      enum: [AI, HUMAN]
+    PostmortemApprovalStep:
+      type: string
+      enum: [RESPONDER, OWNER]
+    SoleApproverReason:
+      type: string
+      enum: [COMMANDER_IS_OWNER, NO_OTHER_MEMBER]
+    FollowUpItem:
+      type: object
+      required: [text, ownerId]
+      properties:
+        text:
+          type: string
+          maxLength: 500
+        ownerId:
+          type: [string, 'null']
+          format: uuid
+    PostmortemSection:
+      type: object
+      required: [key, title, content, items, source, updatedAt]
+      properties:
+        key:
+          $ref: '#/components/schemas/PostmortemSectionKey'
+        title:
+          type: string
+          description: Display title, for example Root cause.
+        content:
+          type: string
+          description: Markdown; empty for followUps.
+        items:
+          type: array
+          description: Follow-up items; empty for other sections.
+          items:
+            $ref: '#/components/schemas/FollowUpItem'
+        source:
+          $ref: '#/components/schemas/PostmortemSectionSource'
+        updatedAt:
+          type: string
+          format: date-time
+    PostmortemApproval:
+      type: object
+      required: [userId, fullName, step, version, approvedAt]
+      properties:
+        userId:
+          type: string
+          format: uuid
+        fullName:
+          type: [string, 'null']
+        step:
+          $ref: '#/components/schemas/PostmortemApprovalStep'
+        version:
+          type: integer
+          format: int64
+        approvedAt:
+          type: string
+          format: date-time
+    PostmortemApprovalStatus:
+      type: object
+      required: [nextStep, canApprove, soleApproverReason, owner, eligibleResponders, approvals]
+      properties:
+        nextStep:
+          description: The approval still needed; null once approved.
+          oneOf:
+            - $ref: '#/components/schemas/PostmortemApprovalStep'
+            - type: 'null'
+        canApprove:
+          type: boolean
+          description: Whether the caller may give the next approval at the current version.
+        soleApproverReason:
+          description: Set when the owner's approval alone finalizes (or finalized) the postmortem.
+          oneOf:
+            - $ref: '#/components/schemas/SoleApproverReason'
+            - type: 'null'
+        owner:
+          oneOf:
+            - $ref: '#/components/schemas/Person'
+            - type: 'null'
+        eligibleResponders:
+          type: array
+          description: Team members other than the owner who are the commander or acted on the incident.
+          items:
+            $ref: '#/components/schemas/Person'
+        approvals:
+          type: array
+          description: Approvals collected for the current version, in order.
+          items:
+            $ref: '#/components/schemas/PostmortemApproval'
+    Postmortem:
+      type: object
+      required:
+        [id, incidentId, teamId, title, status, version, sections, approval, createdAt, updatedAt, approvedAt,
+         generatedAt, aiUnavailable]
+      properties:
+        id:
+          type: string
+          format: uuid
+        incidentId:
+          type: string
+          format: uuid
+        teamId:
+          type: string
+          format: uuid
+        title:
+          type: string
+          description: "For example INC-42: Checkout outage."
+        status:
+          $ref: '#/components/schemas/PostmortemStatus'
+        version:
+          type: integer
+          format: int64
+          description: Goes up on every content change (edits and regenerations); approvals are bound to it.
+        sections:
+          type: array
+          items:
+            $ref: '#/components/schemas/PostmortemSection'
+        approval:
+          $ref: '#/components/schemas/PostmortemApprovalStatus'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        approvedAt:
+          type: [string, 'null']
+          format: date-time
+        generatedAt:
+          type: [string, 'null']
+          format: date-time
+          description: When the assistant last regenerated the AI sections.
+        aiUnavailable:
+          type: boolean
+          description: True when the last regeneration could not use the LLM (AI sections were kept as they were).
+    PostmortemSummary:
+      type: object
+      required: [id, incidentId, teamId, title, status, version, updatedAt, approvedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        incidentId:
+          type: string
+          format: uuid
+        teamId:
+          type: string
+          format: uuid
+        title:
+          type: string
+        status:
+          $ref: '#/components/schemas/PostmortemStatus'
+        version:
+          type: integer
+          format: int64
+        updatedAt:
+          type: string
+          format: date-time
+        approvedAt:
+          type: [string, 'null']
+          format: date-time
+    EditPostmortemSectionRequest:
+      type: object
+      required: [version]
+      properties:
+        version:
+          type: integer
+          format: int64
+        content:
+          type: [string, 'null']
+          description: Text of the section (ignored for followUps).
+        items:
+          type: [array, 'null']
+          description: Follow-up items (only for followUps).
+          items:
+            $ref: '#/components/schemas/FollowUpItem'
+    ApprovePostmortemRequest:
+      type: object
+      required: [version]
+      properties:
+        version:
+          type: integer
+          format: int64
     #
     #
     #
