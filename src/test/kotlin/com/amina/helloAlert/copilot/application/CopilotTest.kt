@@ -229,6 +229,19 @@ class CopilotTest {
         }
 
         @Test
+        fun `playbook steps are found even when many similar postmortems rank above them`() {
+            val postmortems =
+                (1..20).map { KnowledgeHit(SourceType.POSTMORTEM, UUID.randomUUID(), "INC-$it", "s1", "Timeline", "text", 9.0) }
+            knowledge.hits =
+                postmortems + KnowledgeHit(SourceType.PLAYBOOK, playbook.id, playbook.title, "s3", "Check the database", "text", 1.0)
+
+            val set = copilot(ScriptedChatModel.unavailable()).suggest(responder, incident.id)
+
+            assertEquals(FallbackReason.LLM_UNAVAILABLE, set.fallbackReason)
+            assertEquals(listOf("s3.c1"), set.steps.map { it.commandId })
+        }
+
+        @Test
         fun `without a matching playbook it says so and does not call the model`() {
             knowledge.archive(playbook.id)
             val chat = ScriptedChatModel.answering(answer(step()))

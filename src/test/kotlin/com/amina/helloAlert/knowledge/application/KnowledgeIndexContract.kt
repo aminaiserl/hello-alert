@@ -101,6 +101,19 @@ abstract class KnowledgeIndexContract {
     }
 
     @Test
+    fun `both searches can be limited to one source type`() {
+        val playbook = IndexedSource(team, SourceType.PLAYBOOK, UUID.randomUUID(), "Playbook", emptySet())
+        val postmortem = IndexedSource(team, SourceType.POSTMORTEM, UUID.randomUUID(), "Postmortem", emptySet())
+        index.replace(playbook, listOf(chunk("s1", "A", "walrus", vector(0 to 1f))))
+        index.replace(postmortem, listOf(chunk("s1", "A", "walrus walrus", vector(0 to 1f))))
+
+        assertEquals(2, index.matching(team, "walrus", 10).size)
+        assertEquals(listOf(playbook.sourceId), index.matching(team, "walrus", 10, SourceType.PLAYBOOK).map { it.chunk.sourceId })
+        assertEquals(listOf(postmortem.sourceId), index.nearest(team, vector(0 to 1f), 10, SourceType.POSTMORTEM).map { it.chunk.sourceId })
+        assertEquals(listOf(playbook.sourceId), index.nearest(team, vector(0 to 1f), 10, SourceType.PLAYBOOK).map { it.chunk.sourceId })
+    }
+
+    @Test
     fun `sources are keyed by type and id`() {
         val id = UUID.randomUUID()
         index.replace(IndexedSource(team, SourceType.PLAYBOOK, id, "Playbook", emptySet()), listOf(chunk("s1", "A", "walrus")))

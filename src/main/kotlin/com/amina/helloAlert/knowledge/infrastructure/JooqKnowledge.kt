@@ -174,6 +174,7 @@ class JooqKnowledgeIndex(
         teamId: UUID,
         embedding: FloatArray,
         limit: Int,
+        sourceType: SourceType?,
     ): List<ChunkMatch> {
         val vector = vectorLiteral(embedding)
         return dsl.transactionResult { configuration ->
@@ -185,12 +186,14 @@ class JooqKnowledgeIndex(
                     """
                     $SELECT_CHUNK, 1 - (c.embedding <=> ?::vector) AS score
                     FROM knowledge_chunks c
-                    WHERE c.team_id = ? AND c.embedding IS NOT NULL
+                    WHERE c.team_id = ? AND c.embedding IS NOT NULL AND (?::text IS NULL OR c.source_type = ?)
                     ORDER BY c.embedding <=> ?::vector
                     LIMIT ?
                     """.trimIndent(),
                     vector,
                     teamId,
+                    sourceType?.name,
+                    sourceType?.name,
                     vector,
                     limit,
                 ).map(::toMatch)
@@ -201,6 +204,7 @@ class JooqKnowledgeIndex(
         teamId: UUID,
         query: String,
         limit: Int,
+        sourceType: SourceType?,
     ): List<ChunkMatch> =
         dsl
             .fetch(
@@ -208,12 +212,14 @@ class JooqKnowledgeIndex(
                 $SELECT_CHUNK, ts_rank_cd(c.search_tsv, q.query) AS score
                 FROM knowledge_chunks c,
                      (SELECT replace(plainto_tsquery('english', ?)::text, ' & ', ' | ')::tsquery AS query) q
-                WHERE c.team_id = ? AND c.search_tsv @@ q.query
+                WHERE c.team_id = ? AND c.search_tsv @@ q.query AND (?::text IS NULL OR c.source_type = ?)
                 ORDER BY score DESC, c.source_id, c.position
                 LIMIT ?
                 """.trimIndent(),
                 query,
                 teamId,
+                sourceType?.name,
+                sourceType?.name,
                 limit,
             ).map(::toMatch)
 

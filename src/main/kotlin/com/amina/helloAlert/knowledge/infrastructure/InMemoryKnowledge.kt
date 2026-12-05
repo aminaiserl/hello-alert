@@ -81,10 +81,11 @@ class InMemoryKnowledgeIndex : KnowledgeIndex {
         teamId: UUID,
         embedding: FloatArray,
         limit: Int,
+        sourceType: SourceType?,
     ): List<ChunkMatch> =
         synchronized(this) {
             entries
-                .filter { it.teamId == teamId && it.embedding != null }
+                .filter { it.teamId == teamId && it.embedding != null && (sourceType == null || it.chunk.sourceType == sourceType) }
                 .map { ChunkMatch(it.chunk, cosine(embedding, it.embedding!!)) }
                 .sortedByDescending { it.score }
                 .take(limit)
@@ -94,11 +95,12 @@ class InMemoryKnowledgeIndex : KnowledgeIndex {
         teamId: UUID,
         query: String,
         limit: Int,
+        sourceType: SourceType?,
     ): List<ChunkMatch> =
         synchronized(this) {
             val terms = words(query).toSet()
             entries
-                .filter { it.teamId == teamId }
+                .filter { it.teamId == teamId && (sourceType == null || it.chunk.sourceType == sourceType) }
                 .map { entry -> ChunkMatch(entry.chunk, entry.words.count { it in terms }.toDouble()) }
                 .filter { it.score > 0 }
                 .sortedByDescending { it.score }

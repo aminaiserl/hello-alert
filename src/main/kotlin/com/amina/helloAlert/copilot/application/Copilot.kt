@@ -62,15 +62,12 @@ class Copilot(
         incidentId: UUID,
     ): SuggestionSet {
         val incident = openIncident(actor, incidentId)
-        val hits =
-            retriever.search(
-                incident.teamId,
-                query(incident),
-                SEARCH_LIMIT,
-                incident.alerts.firstOrNull()?.serviceId ?: incident.serviceIds.firstOrNull(),
-            )
+        val query = query(incident)
+        val serviceId = incident.alerts.firstOrNull()?.serviceId ?: incident.serviceIds.firstOrNull()
+        // Searched separately, so approved postmortems of similar incidents never crowd the playbooks out.
+        val playbookHits = retriever.search(incident.teamId, query, SEARCH_LIMIT, serviceId, SourceType.PLAYBOOK)
         val candidates =
-            hits
+            playbookHits
                 .filter { it.sourceType == SourceType.PLAYBOOK }
                 .distinctBy { it.sourceId to it.sectionId }
                 .mapNotNull { hit ->
@@ -82,7 +79,7 @@ class Copilot(
                 emptyList<StepDraft>() to FallbackReason.NO_MATCHING_PLAYBOOKS
             } else {
                 val prior = store.listForIncident(incident.id, PRIOR_SETS).flatMap { it.steps }.filter { it.outcome != null }
-                val postmortems = hits.filter { it.sourceType == SourceType.POSTMORTEM }
+                val postmortems = retriever.search(incident.teamId, query, POSTMORTEM_LIMIT, serviceId, SourceType.POSTMORTEM)
                 when (val proposed = askModel(CopilotPrompt.request(incident, candidates, postmortems, prior))) {
                     is ModelAnswer.Steps ->
                         guard.check(incident.teamId, proposed.steps).let {
@@ -261,6 +258,7 @@ class Copilot(
 
     companion object {
         const val SEARCH_LIMIT = 8
+        const val POSTMORTEM_LIMIT = 3
         const val PRIOR_SETS = 5
         const val HISTORY_LIMIT = 20
         const val MAX_QUERY_LENGTH = 1_000

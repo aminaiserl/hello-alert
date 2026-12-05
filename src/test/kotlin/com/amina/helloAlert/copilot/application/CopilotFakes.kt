@@ -16,6 +16,7 @@ import java.util.UUID
 /**
  * Playbooks parsed with the real knowledge parser (so section and command ids match production) plus a
  * retriever that returns every section of the team's playbooks (or the scripted [hits]) in insertion order.
+ * [searches] records the playbook (and unfiltered) searches only.
  */
 class FakeKnowledge :
     PlaybookCatalog,
@@ -48,10 +49,12 @@ class FakeKnowledge :
         query: String,
         limit: Int,
         serviceId: UUID?,
+        sourceType: SourceType?,
     ): List<KnowledgeHit> {
-        searches += Triple(teamId, query, serviceId)
+        if (sourceType != SourceType.POSTMORTEM) searches += Triple(teamId, query, serviceId)
         val scripted = hits
-        if (scripted != null) return scripted.take(limit)
+        if (scripted != null) return scripted.filter { sourceType == null || it.sourceType == sourceType }.take(limit)
+        if (sourceType == SourceType.POSTMORTEM) return emptyList()
         return listForTeam(teamId)
             .flatMap { doc ->
                 doc.sections.map { KnowledgeHit(SourceType.PLAYBOOK, doc.id, doc.title, it.id, it.heading, it.markdown, 1.0) }

@@ -47,13 +47,14 @@ class KnowledgeBase(
         query: String,
         limit: Int,
         serviceId: UUID?,
+        sourceType: SourceType?,
     ): List<KnowledgeHit> {
         val text = query.trim().take(MAX_QUERY_LENGTH)
         if (text.isEmpty() || limit < 1) return emptyList()
         val candidates = maxOf(limit * 3, MIN_CANDIDATES)
         val vector = embedOrNull(listOf(text), "search")?.single()
-        val byVector = vector?.let { index.nearest(teamId, it, candidates) }.orEmpty().filter { it.score > MIN_SIMILARITY }
-        val byText = index.matching(teamId, text, candidates)
+        val byVector = vector?.let { index.nearest(teamId, it, candidates, sourceType) }.orEmpty().filter { it.score > MIN_SIMILARITY }
+        val byText = index.matching(teamId, text, candidates, sourceType)
 
         val fused = linkedMapOf<ChunkKey, Pair<StoredChunk, Double>>()
         listOf(byVector, byText).forEach { ranking ->

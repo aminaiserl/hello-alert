@@ -40,6 +40,20 @@ class KnowledgeBaseTest {
     }
 
     @Test
+    fun `search can be limited to one source type`() {
+        val playbook = UUID.randomUUID()
+        knowledge.index(team, SourceType.PLAYBOOK, playbook, "Pool runbook", "# Pool\nconnection pool exhausted", emptySet())
+        repeat(3) {
+            knowledge.index(team, SourceType.POSTMORTEM, UUID.randomUUID(), "Pool outage", "# Pool\nconnection pool exhausted", emptySet())
+        }
+
+        val hits = knowledge.search(team, "connection pool exhausted", limit = 2, sourceType = SourceType.PLAYBOOK)
+
+        assertEquals(listOf(playbook), hits.map { it.sourceId })
+        assertEquals(2, knowledge.search(team, "connection pool exhausted", limit = 2, sourceType = SourceType.POSTMORTEM).size)
+    }
+
+    @Test
     fun `a preamble hit is labelled with the source title`() {
         knowledge.index(team, SourceType.PLAYBOOK, UUID.randomUUID(), "Payments", "Escalate to finance on refunds.", emptySet())
 

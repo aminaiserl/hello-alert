@@ -13,13 +13,15 @@ interface KnowledgeRetriever {
     /**
      * Team-scoped hybrid search (pgvector cosine + Postgres full text, fused by reciprocal rank) over
      * playbook sections and approved postmortems. Hits whose source is tagged with [serviceId] are boosted.
-     * Works without embeddings (full text only) when the embedding model is unavailable.
+     * Works without embeddings (full text only) when the embedding model is unavailable. With [sourceType],
+     * only that kind of source is searched (so many similar postmortems cannot crowd out the playbooks).
      */
     fun search(
         teamId: UUID,
         query: String,
         limit: Int = 8,
         serviceId: UUID? = null,
+        sourceType: SourceType? = null,
     ): List<KnowledgeHit>
 }
 

@@ -72,18 +72,20 @@ interface KnowledgeIndex {
         sourceId: UUID,
     )
 
-    /** Team chunks with an embedding, nearest by cosine first; the score is the cosine similarity. */
+    /** Team chunks with an embedding, nearest by cosine first; the score is the cosine similarity. Null [sourceType] = all. */
     fun nearest(
         teamId: UUID,
         embedding: FloatArray,
         limit: Int,
+        sourceType: SourceType? = null,
     ): List<ChunkMatch>
 
-    /** Team chunks whose title, heading or content contains any word of [query], best match first. */
+    /** Team chunks whose title, heading or content contains any word of [query], best match first. Null [sourceType] = all. */
     fun matching(
         teamId: UUID,
         query: String,
         limit: Int,
+        sourceType: SourceType? = null,
     ): List<ChunkMatch>
 
     companion object {
