@@ -28,9 +28,11 @@ import {
   incidentErrorMessage,
   NEXT_STATUSES,
   useAddNote,
+  useAssignCommander,
   useChangeIncidentSeverity,
   useChangeIncidentStatus,
   useIncident,
+  useTeamMembers,
   useTimeline,
   useUnlinkAlert,
   type Incident,
@@ -76,7 +78,7 @@ export function IncidentDetailPage() {
             <StatusBadge label={INCIDENT_STATUS_LABELS[incident.status]} />
           </span>
         }
-        actions={handles && <StatusControls incident={incident} />}
+        actions={handles && <StatusControls incident={incident} commanderId={commander?.userId ?? ''} />}
       />
 
       <div className="grid gap-6 xl:grid-cols-[1fr_26rem]">
@@ -134,7 +136,7 @@ function BackLink() {
   )
 }
 
-function StatusControls({ incident }: { incident: Incident }) {
+function StatusControls({ incident, commanderId }: { incident: Incident; commanderId: string }) {
   const change = useChangeIncidentStatus()
   return (
     <>
@@ -153,7 +155,12 @@ function StatusControls({ incident }: { incident: Incident }) {
           {next.label}
         </Button>
       ))}
-      {incident.status !== 'CLOSED' && <SeverityDialog incident={incident} />}
+      {incident.status !== 'CLOSED' && (
+        <>
+          <SeverityDialog incident={incident} />
+          <CommanderDialog incident={incident} currentId={commanderId} />
+        </>
+      )}
     </>
   )
 }
@@ -229,6 +236,80 @@ function SeverityDialog({ incident }: { incident: Incident }) {
           )}
           <DialogFooter>
             <Button type="submit" disabled={change.isPending || !reason.trim()}>
+              Save
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function CommanderDialog({ incident, currentId }: { incident: Incident; currentId: string }) {
+  const [open, setOpen] = useState(false)
+  const [userId, setUserId] = useState(currentId)
+  const members = useTeamMembers(incident.teamId, open)
+  const assign = useAssignCommander()
+
+  function onSubmit(event: FormEvent) {
+    event.preventDefault()
+    assign.mutate(
+      { incidentId: incident.id, userId },
+      {
+        onSuccess: () => {
+          toast.success('Commander changed')
+          setOpen(false)
+        },
+      },
+    )
+  }
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next)
+        if (next) setUserId(currentId)
+        else assign.reset()
+      }}
+    >
+      <DialogTrigger asChild>
+        <Button variant="outline">Change commander</Button>
+      </DialogTrigger>
+      <DialogContent>
+        <form onSubmit={onSubmit} className="space-y-4">
+          <DialogHeader>
+            <DialogTitle>Change commander</DialogTitle>
+            <DialogDescription>
+              The commander leads the response. Pick a member of the team.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2">
+            <Label htmlFor="incident-new-commander">New commander</Label>
+            <select
+              id="incident-new-commander"
+              className={nativeSelectClass}
+              value={userId}
+              disabled={!members.data}
+              onChange={(e) => setUserId(e.target.value)}
+            >
+              {!members.data?.some((m) => m.userId === userId) && <option value={userId}>—</option>}
+              {[...(members.data ?? [])]
+                .sort((a, b) => a.fullName.localeCompare(b.fullName))
+                .map((member) => (
+                  <option key={member.userId} value={member.userId}>
+                    {member.fullName}
+                  </option>
+                ))}
+            </select>
+          </div>
+          {(members.isError || assign.isError) && (
+            <p role="alert" className="text-sm text-destructive">
+              {incidentErrorMessage(members.isError ? members.error : assign.error)}
+            </p>
+          )}
+          <DialogFooter>
+            <Button type="submit" disabled={assign.isPending || !userId || userId === currentId}>
               Save
             </Button>
           </DialogFooter>

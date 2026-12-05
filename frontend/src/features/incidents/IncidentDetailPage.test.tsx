@@ -7,6 +7,9 @@ import {
   checkoutDetail,
   checkoutOutage,
   incident,
+  otto,
+  paymentsTeam,
+  paymentsTeamId,
   responderMe,
   secondAlert,
   timeline,
@@ -102,6 +105,66 @@ describe('IncidentDetailPage', () => {
     expect(
       requests.filter((r) => r.method !== 'GET').map((r) => `${r.method} ${new URL(r.url).pathname}`),
     ).toEqual([`DELETE ${base}/alerts/${secondAlert.id}`, `POST ${base}/severity`])
+  })
+
+  it('hands the incident over to another team member as commander', async () => {
+    let commander = checkoutDetail.commander
+    const { requests } = mockApi(
+      routes({
+        [`GET ${base}`]: () => ({ body: { ...checkoutDetail, commander } }),
+        [`GET /api/v1/teams/${paymentsTeamId}`]: { body: paymentsTeam },
+        [`PUT ${base}/commander`]: () => {
+          commander = { userId: otto.userId, fullName: otto.fullName }
+          return { body: incident({ commanderId: otto.userId }) }
+        },
+      }),
+    )
+    renderApp(`/incidents/${checkoutOutage.id}`, { signedIn: true })
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Change commander' }))
+    const dialog = await screen.findByRole('dialog')
+    const picker = within(dialog).getByLabelText('New commander')
+    await within(dialog).findByRole('option', { name: 'Otto Owner' })
+    expect(picker).toHaveValue(responderMe.id)
+    await userEvent.selectOptions(picker, 'Otto Owner')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    const put = requests.find((r) => r.method === 'PUT')!
+    expect(await put.json()).toEqual({ userId: otto.userId })
+    expect(await screen.findByText('Otto Owner', { selector: 'dd' })).toBeInTheDocument()
+  })
+
+  it('shows why the commander could not be changed', async () => {
+    mockApi(
+      routes({
+        [`GET /api/v1/teams/${paymentsTeamId}`]: { body: paymentsTeam },
+        [`PUT ${base}/commander`]: apiError(400, 'INVALID_COMMANDER', 'The commander must be a team member'),
+      }),
+    )
+    renderApp(`/incidents/${checkoutOutage.id}`, { signedIn: true })
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Change commander' }))
+    const dialog = await screen.findByRole('dialog')
+    await userEvent.selectOptions(
+      within(dialog).getByLabelText('New commander'),
+      await within(dialog).findByRole('option', { name: 'Otto Owner' }),
+    )
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+
+    expect(await within(dialog).findByText('The commander must be a team member')).toBeInTheDocument()
+  })
+
+  it('offers no commander change on a closed incident', async () => {
+    mockApi(
+      routes({
+        [`GET ${base}`]: { body: { ...checkoutDetail, incident: incident({ status: 'CLOSED' }) } },
+      }),
+    )
+    renderApp(`/incidents/${checkoutOutage.id}`, { signedIn: true })
+
+    expect(await screen.findByRole('heading', { name: 'INC-42 Checkout outage' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Change commander' })).not.toBeInTheDocument()
   })
 
   it('shows why a change failed', async () => {

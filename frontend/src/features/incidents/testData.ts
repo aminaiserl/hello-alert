@@ -72,6 +72,22 @@ export const checkoutDetail: IncidentDetail = {
 
 const rita = { userId: responderMe.id, fullName: 'Rita Responder' }
 
+export const otto = {
+  userId: '00000000-0000-0000-0000-000000000032',
+  email: 'otto@example.com',
+  fullName: 'Otto Owner',
+  role: 'OWNER' as const,
+}
+
+export const paymentsTeam = {
+  id: paymentsTeamId,
+  name: 'Payments',
+  description: null,
+  createdAt: '2026-11-01T00:00:00Z',
+  memberCount: 2,
+  members: [otto, { ...rita, email: responderMe.email, role: 'RESPONDER' as const }],
+}
+
 export const timeline: TimelineEntry[] = [
   {
     id: 't1',
