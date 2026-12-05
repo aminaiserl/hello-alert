@@ -41,7 +41,7 @@ describe('IncidentDetailPage', () => {
     expect(within(entries).getByText('Rolled back to v41')).toBeInTheDocument()
     expect(within(entries).getByText(/Errors dropping/)).toBeInTheDocument()
     expect(within(entries).getByText('Ran: kubectl rollout restart')).toBeInTheDocument()
-    expect(screen.getByText('Runbook copilot is not available yet.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Suggest next steps' })).toBeInTheDocument()
     expect(screen.getByText('Postmortem draft is not available yet.')).toBeInTheDocument()
   })
 
