@@ -13,7 +13,10 @@ import com.amina.helloAlert.identity.application.TeamAuthorization
 import com.amina.helloAlert.identity.application.TeamRole
 import com.amina.helloAlert.identity.infrastructure.InMemoryTeamAccess
 import com.amina.helloAlert.identity.infrastructure.InMemoryUsers
+import com.amina.helloAlert.notifications.application.NewNotification
+import com.amina.helloAlert.notifications.application.Notification
 import com.amina.helloAlert.notifications.application.NotificationInbox
+import com.amina.helloAlert.notifications.application.Notifier
 import com.amina.helloAlert.notifications.infrastructure.InMemoryNotificationStore
 import com.amina.helloAlert.oncall.application.OnCallScheduling
 import com.amina.helloAlert.oncall.application.RotationDraft
@@ -56,6 +59,20 @@ class AlertingTest {
     private val notifications = InMemoryNotificationStore()
     private val store = InMemoryAlertStore()
     private val queue = InMemoryEscalationQueue()
+
+    /** Notifying about these alerts throws, to simulate an escalation step that fails. */
+    private val brokenAlerts = mutableSetOf<UUID>()
+    private val inbox = NotificationInbox(notifications, clock)
+    private val notifier =
+        object : Notifier {
+            override fun notify(
+                userIds: Collection<UUID>,
+                notification: NewNotification,
+            ): List<Notification> {
+                check(notification.alertId !in brokenAlerts) { "notification store unavailable" }
+                return inbox.notify(userIds, notification)
+            }
+        }
     private val alerting =
         Alerting(
             store,
@@ -64,7 +81,7 @@ class AlertingTest {
             oncall,
             teamAccess,
             users,
-            NotificationInbox(notifications, clock),
+            notifier,
             authorization,
             DirectAlertTransactions(),
             clock,
@@ -217,6 +234,52 @@ class AlertingTest {
             alerting.processDueEscalations()
 
             assertEquals(2, inboxOf(alice).size)
+        }
+
+        @Test
+        fun `a failing step does not block the other due steps and is retried with backoff`() {
+            onCall(alice)
+            val broken = report(title = "Broken")
+            val healthy = report(title = "Healthy")
+            brokenAlerts += broken.id
+
+            advance(10)
+            assertEquals(1, alerting.processDueEscalations())
+
+            assertEquals(listOf(healthy.id), inboxOf(alice).filter { it.type == "ALERT_REMINDER" }.map { it.alertId })
+            assertEquals(1, queue.pending(broken.id).single().attempts)
+            assertEquals(now.plus(Duration.ofMinutes(1)), alerting.get(alice, broken.id).nextEscalationAt)
+            assertEquals(0, alerting.processDueEscalations())
+
+            brokenAlerts.clear()
+            advance(1)
+            assertEquals(1, alerting.processDueEscalations())
+
+            assertEquals(2, inboxOf(alice).count { it.type == "ALERT_REMINDER" })
+            assertEquals(RoutingStep.OWNER, queue.pending(broken.id).single().kind)
+        }
+
+        @Test
+        fun `a step that keeps failing backs off exponentially and is given up after five attempts`() {
+            onCall(alice)
+            val broken = report()
+            brokenAlerts += broken.id
+            advance(10)
+
+            val retryDelays =
+                (1..5).map {
+                    val before = now
+                    assertEquals(0, alerting.processDueEscalations())
+                    val next = alerting.get(alice, broken.id).nextEscalationAt ?: return@map null
+                    now = next
+                    Duration.between(before, next).toMinutes()
+                }
+
+            assertEquals(listOf(1L, 2L, 4L, 8L, null), retryDelays)
+            assertEquals(emptyList<EscalationStep>(), queue.pending(broken.id))
+            advance(60 * 24)
+            assertEquals(0, alerting.processDueEscalations())
+            assertEquals(listOf("ALERT_ASSIGNED"), inboxOf(alice).map { it.type })
         }
 
         @Test

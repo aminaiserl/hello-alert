@@ -1,6 +1,7 @@
 package com.amina.helloAlert.alerts.infrastructure
 
 import com.amina.helloAlert.alerts.application.AlertStoreContract
+import com.amina.helloAlert.alerts.application.AlertTransactions
 import com.amina.helloAlert.alerts.application.EscalationQueueContract
 import com.amina.helloAlert.alerts.application.EscalationStep
 import com.amina.helloAlert.alerts.domain.Alert
@@ -11,6 +12,7 @@ import com.amina.helloAlert.support.IntegrationTest
 import com.amina.helloAlert.support.TestFixtures
 import org.jooq.DSLContext
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import java.sql.Timestamp
@@ -68,6 +70,9 @@ class JooqEscalationQueueTest : EscalationQueueContract() {
     @Autowired
     private lateinit var jooqQueue: JooqEscalationQueue
 
+    @Autowired
+    private lateinit var transactions: AlertTransactions
+
     override val queue get() = jooqQueue
 
     override fun clean() {
@@ -108,20 +113,19 @@ class JooqEscalationQueueTest : EscalationQueueContract() {
 
         val first =
             CompletableFuture.supplyAsync {
-                jooqQueue.processDue(at, 10) {
-                    if (it.alertId == alert) {
-                        claimed.countDown()
-                        release.await(10, TimeUnit.SECONDS)
-                    }
+                transactions.run {
+                    val held = jooqQueue.claimNextDue(at)
+                    claimed.countDown()
+                    release.await(10, TimeUnit.SECONDS)
+                    held?.also { jooqQueue.remove(it.id) }
                 }
             }
         claimed.await(10, TimeUnit.SECONDS)
-        val handledMeanwhile = mutableListOf<EscalationStep>()
-        jooqQueue.processDue(at, 10) { handledMeanwhile += it }
+        val claimedMeanwhile = transactions.run { jooqQueue.claimNextDue(at) }
         release.countDown()
-        first.get(10, TimeUnit.SECONDS)
 
-        assertEquals(emptyList<EscalationStep>(), handledMeanwhile.filter { it.alertId == alert })
+        assertEquals(step, first.get(10, TimeUnit.SECONDS))
+        assertNull(claimedMeanwhile)
         assertEquals(emptyList<EscalationStep>(), jooqQueue.pending(alert))
     }
 }

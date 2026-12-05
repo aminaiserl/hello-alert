@@ -20,6 +20,7 @@ import com.amina.helloAlert.shared.api.NotFound
 import com.amina.helloAlert.shared.api.ValidationFailed
 import org.slf4j.LoggerFactory
 import java.time.Clock
+import java.time.Duration
 import java.time.Instant
 import java.util.UUID
 
@@ -201,10 +202,55 @@ class Alerting(
         return changed
     }
 
-    /** Runs the escalation steps that are due now; called by the scheduled poller. Returns how many ran. */
+    /**
+     * Runs the escalation steps that are due now, each in its own transaction, so a failing step does not block
+     * the others; called by the scheduled poller. A failed step is retried after 1, 2, 4 and 8 minutes and given
+     * up on after [MAX_ESCALATION_ATTEMPTS] failures. Returns how many steps ran.
+     */
     fun processDueEscalations(): Int {
         val now = clock.instant()
-        return transactions.run { queue.processDue(now, ESCALATION_BATCH) { escalate(it, now) } }
+        var ran = 0
+        repeat(ESCALATION_BATCH) {
+            var claimed: EscalationStep? = null
+            try {
+                transactions.run {
+                    claimed = queue.claimNextDue(now)
+                    claimed?.let {
+                        escalate(it, now)
+                        queue.remove(it.id)
+                    }
+                }
+            } catch (exception: RuntimeException) {
+                val step = claimed ?: throw exception
+                recordEscalationFailure(step, now, exception)
+                return@repeat
+            }
+            if (claimed == null) return ran
+            ran++
+        }
+        return ran
+    }
+
+    private fun recordEscalationFailure(
+        step: EscalationStep,
+        now: Instant,
+        exception: RuntimeException,
+    ) {
+        val attempts = step.attempts + 1
+        val retryAt = now.plus(ESCALATION_RETRY_DELAY.multipliedBy(1L shl step.attempts)).takeIf { attempts < MAX_ESCALATION_ATTEMPTS }
+        transactions.run { queue.recordFailure(step.id, retryAt) }
+        // Ids only: the exception message is not logged because it may carry alert text.
+        if (retryAt == null) {
+            log.error(
+                "Escalation step {} of alert {} failed {} times ({}); giving up",
+                step.id,
+                step.alertId,
+                attempts,
+                exception.javaClass.name,
+            )
+        } else {
+            log.warn("Escalation step {} of alert {} failed ({}); retrying at {}", step.id, step.alertId, exception.javaClass.name, retryAt)
+        }
     }
 
     override fun find(alertId: UUID): Alert? = store.get(alertId)
@@ -330,6 +376,8 @@ class Alerting(
     private companion object {
         const val LIST_LIMIT = 200
         const val ESCALATION_BATCH = 50
+        const val MAX_ESCALATION_ATTEMPTS = 5
+        val ESCALATION_RETRY_DELAY: Duration = Duration.ofMinutes(1)
     }
 }
 

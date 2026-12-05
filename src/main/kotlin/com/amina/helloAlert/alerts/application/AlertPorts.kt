@@ -55,6 +55,8 @@ data class EscalationStep(
     /** The responder to remind (RETRY); null for OWNER. */
     val targetUserId: UUID?,
     val dueAt: Instant,
+    /** How many times running this step has failed so far. */
+    val attempts: Int = 0,
 )
 
 /** Durable queue of escalation steps (a table in production, so pending steps survive restarts). */
@@ -68,14 +70,22 @@ interface EscalationQueue {
     fun pending(alertId: UUID): List<EscalationStep>
 
     /**
-     * Claims up to [limit] steps due at [now] (earliest first), hands each to [handle] and removes it, in one
-     * transaction. Steps another instance is processing are skipped. Returns how many were handled.
+     * Claims the earliest step due at [now], or null if none. Run it in a transaction ([AlertTransactions]) and
+     * [remove] the step in that same transaction: until it ends, other instances skip the step (`SKIP LOCKED`).
+     * Steps given up on are never claimed.
      */
-    fun processDue(
-        now: Instant,
-        limit: Int,
-        handle: (EscalationStep) -> Unit,
-    ): Int
+    fun claimNextDue(now: Instant): EscalationStep?
+
+    fun remove(stepId: UUID)
+
+    /**
+     * Records a failed run of the step: it counts one more attempt and becomes due again at [retryAt], or, if
+     * [retryAt] is null, is given up on (kept for diagnosis, but no longer pending or due).
+     */
+    fun recordFailure(
+        stepId: UUID,
+        retryAt: Instant?,
+    )
 }
 
 /** Runs a block atomically (one database transaction in production). */

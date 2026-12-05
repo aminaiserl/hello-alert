@@ -57,33 +57,40 @@ class InMemoryAlertStore : AlertStore {
 /** In-memory [EscalationQueue] for fast unit tests. */
 class InMemoryEscalationQueue : EscalationQueue {
     private val steps = mutableListOf<EscalationStep>()
+    private val failed = mutableSetOf<UUID>()
 
     override fun schedule(step: EscalationStep): Unit = synchronized(this) { steps += step }
 
     override fun cancel(alertId: UUID): Int =
         synchronized(this) {
             val before = steps.size
+            steps.filter { it.alertId == alertId }.forEach { failed -= it.id }
             steps.removeIf { it.alertId == alertId }
             before - steps.size
         }
 
     override fun pending(alertId: UUID): List<EscalationStep> =
         synchronized(this) {
-            steps.filter { it.alertId == alertId }.sortedBy { it.dueAt }
+            steps.filter { it.alertId == alertId && it.id !in failed }.sortedBy { it.dueAt }
         }
 
-    override fun processDue(
-        now: Instant,
-        limit: Int,
-        handle: (EscalationStep) -> Unit,
-    ): Int =
+    override fun claimNextDue(now: Instant): EscalationStep? =
         synchronized(this) {
-            val due = steps.filter { !it.dueAt.isAfter(now) }.sortedBy { it.dueAt }.take(limit)
-            due.forEach {
-                handle(it)
-                steps.remove(it)
-            }
-            due.size
+            steps.filter { it.id !in failed && !it.dueAt.isAfter(now) }.minByOrNull { it.dueAt }
+        }
+
+    override fun remove(stepId: UUID): Unit = synchronized(this) { steps.removeIf { it.id == stepId } }
+
+    override fun recordFailure(
+        stepId: UUID,
+        retryAt: Instant?,
+    ): Unit =
+        synchronized(this) {
+            val index = steps.indexOfFirst { it.id == stepId }
+            if (index < 0) return
+            val step = steps[index]
+            steps[index] = step.copy(attempts = step.attempts + 1, dueAt = retryAt ?: step.dueAt)
+            if (retryAt == null) failed += stepId
         }
 }
 
