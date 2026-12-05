@@ -108,7 +108,7 @@ Priorities: **P0** blocks the working vertical slice; **P1** is needed for a saf
 ## Epic 7 — Web UI
 
 - [ ] **P0** React SPA shell, sign-in, navigation, and per-feature pages for every module.
-- [ ] **P1** Playwright happy-path E2E of the first vertical slice.
+- [x] **P1** Playwright happy-path E2E of the first vertical slice.
 
 ## Epic 6 — Consequential Actions, Security, and Pilot
 
