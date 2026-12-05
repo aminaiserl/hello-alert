@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { useServices, type Service } from './api'
+import { useServices, useTeams, type Service } from './api'
 import {
   ArchiveServiceDialog,
   nativeSelectClass,
@@ -28,19 +28,21 @@ export function ServicesPage() {
   const query = useDeferredValue(search)
   const allServices = useServices()
   const services = useServices({ teamId, query })
+  const allTeams = useTeams(me.isAdmin)
 
   const [creating, setCreating] = useState(false)
   const [editing, setEditing] = useState<Service | null>(null)
   const [archiving, setArchiving] = useState<Service | null>(null)
   const [reassigning, setReassigning] = useState<Service | null>(null)
 
-  /** Every team we know of: the user's own teams plus the teams owning a service. */
+  /** Every team we know of: the user's own teams, the teams owning a service and, for the administrator, every team. */
   const knownTeams = useMemo(() => {
     const teams = new Map<string, TeamOption>()
     me.teams.forEach((t) => teams.set(t.teamId, { teamId: t.teamId, teamName: t.teamName }))
     allServices.data?.forEach((s) => teams.set(s.teamId, { teamId: s.teamId, teamName: s.teamName }))
+    allTeams.data?.forEach((t) => teams.set(t.id, { teamId: t.id, teamName: t.name }))
     return [...teams.values()].sort(byName)
-  }, [me.teams, allServices.data])
+  }, [me.teams, allServices.data, allTeams.data])
 
   const ownedTeamIds = new Set(me.teams.filter((t) => t.role === 'OWNER').map((t) => t.teamId))
   const canManage = (service: Service) => me.isAdmin || ownedTeamIds.has(service.teamId)
