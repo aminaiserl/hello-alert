@@ -15,6 +15,7 @@ import org.springframework.stereotype.Repository
 import tools.jackson.databind.json.JsonMapper
 import java.sql.Timestamp
 import java.time.Instant
+import java.time.temporal.ChronoUnit
 import java.util.UUID
 
 /** PostgreSQL [IncidentStore] (tables from `V600__incidents.sql`). */
@@ -171,6 +172,8 @@ class JooqTimelineStore(
         entry: NewTimelineEntry,
     ): TimelineEntry {
         val id = UUID.randomUUID()
+        // PostgreSQL keeps microseconds: return what list() will read back.
+        val occurredAt = entry.occurredAt.truncatedTo(ChronoUnit.MICROS)
         val sequence =
             dsl
                 .fetchValue(
@@ -185,9 +188,9 @@ class JooqTimelineStore(
                     entry.actorId,
                     entry.summary,
                     json.writeValueAsString(entry.details),
-                    Timestamp.from(entry.occurredAt),
+                    Timestamp.from(occurredAt),
                 ).let { (it as Number).toLong() }
-        return TimelineEntry(id, incidentId, sequence, entry.type, entry.actorId, entry.summary, entry.details, entry.occurredAt)
+        return TimelineEntry(id, incidentId, sequence, entry.type, entry.actorId, entry.summary, entry.details, occurredAt)
     }
 
     override fun list(incidentId: UUID): List<TimelineEntry> =

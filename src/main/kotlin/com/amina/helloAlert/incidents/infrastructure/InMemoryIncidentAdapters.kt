@@ -9,6 +9,7 @@ import com.amina.helloAlert.incidents.application.NewTimelineEntry
 import com.amina.helloAlert.incidents.application.TimelineEntry
 import com.amina.helloAlert.incidents.application.TimelineStore
 import java.time.Instant
+import java.time.temporal.ChronoUnit
 import java.util.UUID
 
 /** In-memory [IncidentStore] for fast unit tests. */
@@ -94,7 +95,8 @@ class InMemoryTimelineStore : TimelineStore {
                 entry.actorId,
                 entry.summary,
                 entry.details,
-                entry.occurredAt,
+                // Same precision as PostgreSQL, so both stores behave alike.
+                entry.occurredAt.truncatedTo(ChronoUnit.MICROS),
             ).also { entries += it }
         }
 

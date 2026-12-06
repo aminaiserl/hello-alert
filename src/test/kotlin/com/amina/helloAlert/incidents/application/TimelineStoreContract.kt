@@ -43,6 +43,16 @@ abstract class TimelineStoreContract {
     }
 
     @Test
+    fun `returns the entry as stored, with the occurrence time at microsecond precision`() {
+        val incident = givenIncident()
+
+        val entry = store.append(incident, NewTimelineEntry("NOTE", null, "Precise", occurredAt = at.plusNanos(123_456_789)))
+
+        assertEquals(at.plusNanos(123_456_000), entry.occurredAt)
+        assertEquals(listOf(entry), store.list(incident))
+    }
+
+    @Test
     fun `lists by occurrence time, then sequence, per incident`() {
         val incident = givenIncident()
         val late = store.append(incident, NewTimelineEntry("NOTE", null, "late", occurredAt = at.plusSeconds(60)))
