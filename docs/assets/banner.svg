@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="400" viewBox="0 0 1280 400" role="img" aria-label="helloAlert: calm help for loud nights">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b1020"/>
+      <stop offset="0.55" stop-color="#151a3a"/>
+      <stop offset="1" stop-color="#2a1145"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ff7a59"/>
+      <stop offset="1" stop-color="#ff3d71"/>
+    </linearGradient>
+    <linearGradient id="word" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#c9c3ff"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ff5470" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#ff5470" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M40 0H0V40" fill="none" stroke="#ffffff" stroke-opacity="0.04" stroke-width="1"/>
+    </pattern>
+  </defs>
+
+  <rect width="1280" height="400" rx="24" fill="url(#bg)"/>
+  <rect width="1280" height="400" rx="24" fill="url(#grid)"/>
+
+  <!-- heartbeat line -->
+  <path d="M0 360 H1150 l12 -24 l14 48 l16 -90 l14 96 l12 -30 H1280" fill="none" stroke="#ff5470" stroke-opacity="0.35" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+
+  <!-- bell -->
+  <g transform="translate(250 190)">
+    <circle r="150" fill="url(#glow)"/>
+    <circle r="96" fill="none" stroke="#ff5470" stroke-opacity="0.25" stroke-width="2"/>
+    <circle r="120" fill="none" stroke="#ff5470" stroke-opacity="0.12" stroke-width="2"/>
+    <circle r="74" fill="url(#accent)"/>
+    <g fill="#ffffff">
+      <path d="M0 -44 c-22 0 -36 17 -36 40 v22 l-10 13 h92 l-10 -13 v-22 c0 -23 -14 -40 -36 -40z"/>
+      <circle cy="-48" r="6"/>
+      <path d="M-12 38 a12 12 0 0 0 24 0z"/>
+    </g>
+  </g>
+
+  <!-- wordmark -->
+  <text x="450" y="200" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="96" font-weight="800" letter-spacing="-3" fill="url(#word)">hello<tspan fill="url(#accent)">Alert</tspan></text>
+  <text x="454" y="250" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif" font-size="28" font-weight="500" fill="#b8b6d9">Calm help for loud nights on call.</text>
+  <text x="454" y="296" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="18" fill="#8a87b3">alerts · on-call · incidents · runbook copilot · postmortems</text>
+</svg>
